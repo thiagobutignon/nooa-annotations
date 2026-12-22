@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/thiagobutignon/nooa-annotations/internal/contract"
 )
@@ -20,7 +21,8 @@ nooa scan --json --graph      include graph data in a report
 nooa guide [--json]           instructions for AI agents
 
 scan, diff and diagram are static. test runs trusted TypeScript in Node and components in Chromium.
-verify also checks annotated finite domains using Java and TLA2TOOLS_JAR.`
+verify also checks annotated finite domains using Java and TLA2TOOLS_JAR.
+NOOA_WORKERS=1..16 limits simultaneous browser scenarios (default up to 4).`
 
 //go:embed guide.md
 var guide string
@@ -97,12 +99,28 @@ func read(r *contract.Report, paths []string, verify bool) {
 	}
 }
 
+func elapsedMS(start time.Time) *float64 {
+	ms := float64(time.Since(start).Microseconds()) / 1000
+	return &ms
+}
+
+func timing(ms *float64) string {
+	if ms == nil {
+		return ""
+	}
+	if *ms >= 1000 {
+		return fmt.Sprintf(" · %.2f s", *ms/1000)
+	}
+	return fmt.Sprintf(" · %.3f ms", *ms)
+}
+
 func main() { os.Exit(run(os.Args[1:])) }
 func run(args []string) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
 		fmt.Println(usage)
 		return 0
 	}
+	start := time.Now()
 	cmd := args[0]
 	var paths []string
 	machine, graphs := false, false
@@ -168,13 +186,18 @@ func run(args []string) int {
 			}
 		}
 	}
+	var duration *float64
+	if cmd == "test" || cmd == "verify" {
+		duration = elapsedMS(start)
+	}
 	if machine {
 		out := struct {
 			contract.Report
-			Command string `json:"command"`
-			OK      bool   `json:"ok"`
-			Diagram string `json:"diagram,omitempty"`
-		}{Report: r, Command: cmd, OK: len(r.Issues) == 0}
+			DurationMS *float64 `json:"durationMs,omitempty"`
+			Command    string   `json:"command"`
+			OK         bool     `json:"ok"`
+			Diagram    string   `json:"diagram,omitempty"`
+		}{Report: r, DurationMS: duration, Command: cmd, OK: len(r.Issues) == 0}
 		if cmd == "diagram" {
 			out.Diagram = r.Mermaid()
 		}
@@ -186,22 +209,32 @@ func run(args []string) int {
 			fmt.Print(r.Mermaid())
 		} else {
 			for _, f := range r.Functions {
-				fmt.Printf("%s:%d %s %s · %s · %d cases\n", f.File, f.Line, f.Change, f.Signature, f.Origin, len(f.Cases))
+				fmt.Printf("%s:%d %s %s · %s · %d cases%s\n", f.File, f.Line, f.Change, f.Signature, f.Origin, len(f.Cases), timing(f.DurationMS))
+				if f.Workers > 0 {
+					fmt.Printf("  Chromium · %d workers · setup%s\n", f.Workers, timing(f.SetupMS))
+				}
 				for _, c := range f.Cases {
 					if c.Status != "" {
-						fmt.Printf("  %s %v → %v\n", c.Status, c.Args, c.Actual)
+						actual := c.Actual
+						if c.Error != "" {
+							actual = c.Error
+						}
+						fmt.Printf("  %s %v → %v%s\n", c.Status, c.Args, actual, timing(c.DurationMS))
 					}
 				}
 				if cov := f.Coverage; cov != nil {
 					fmt.Printf("  V8 %d/%d mapped lines · missed %v\n", cov.Covered, cov.Total, cov.Missed)
 				}
 				if m := f.Model; m != nil && m.Status != "" {
-					fmt.Printf("  TLC %s · %d samples\n", m.Status, m.Samples)
+					fmt.Printf("  TLC %s · %d samples%s\n", m.Status, m.Samples, timing(m.DurationMS))
 					if m.Status != "passed" && m.Log != "" {
 						fmt.Fprintln(os.Stderr, m.Log)
 					}
 				}
 			}
+		}
+		if duration != nil {
+			fmt.Println("Total" + timing(duration))
 		}
 		for _, e := range r.Issues {
 			fmt.Fprintf(os.Stderr, "%s:%d: %s\n", e.File, e.Line, e.Message)

@@ -26,6 +26,9 @@ func (r *Report) Problem(file string, line int, msg string) {
 }
 
 type Function struct {
+	Workers       int       `json:"workers,omitempty"`
+	SetupMS       *float64  `json:"setupMs,omitempty"`
+	DurationMS    *float64  `json:"durationMs,omitempty"`
 	Component     bool      `json:"component,omitempty"`
 	Fixture       string    `json:"fixture,omitempty"`
 	Policy        string    `json:"policy,omitempty"`
@@ -47,26 +50,28 @@ type Function struct {
 }
 
 type Case struct {
-	FailedStep int    `json:"failedStep,omitempty"`
-	Line       int    `json:"line,omitempty"`
-	Steps      []Step `json:"steps,omitempty"`
-	Args       []any  `json:"args"`
-	Expected   any    `json:"expected"`
-	Actual     any    `json:"actual,omitempty"`
-	Status     string `json:"status,omitempty"`
-	Error      string `json:"error,omitempty"`
+	DurationMS *float64 `json:"durationMs,omitempty"`
+	FailedStep int      `json:"failedStep,omitempty"`
+	Line       int      `json:"line,omitempty"`
+	Steps      []Step   `json:"steps,omitempty"`
+	Args       []any    `json:"args"`
+	Expected   any      `json:"expected"`
+	Actual     any      `json:"actual,omitempty"`
+	Status     string   `json:"status,omitempty"`
+	Error      string   `json:"error,omitempty"`
 }
 
 type Model struct {
-	States  []string `json:"states,omitempty"`
-	Events  []string `json:"events,omitempty"`
-	Path    string   `json:"path,omitempty"`
-	Rule    string   `json:"rule,omitempty"`
-	Min     int      `json:"min"`
-	Max     int      `json:"max"`
-	Status  string   `json:"status,omitempty"`
-	Samples int      `json:"samples,omitempty"`
-	Log     string   `json:"log,omitempty"`
+	DurationMS *float64 `json:"durationMs,omitempty"`
+	States     []string `json:"states,omitempty"`
+	Events     []string `json:"events,omitempty"`
+	Path       string   `json:"path,omitempty"`
+	Rule       string   `json:"rule,omitempty"`
+	Min        int      `json:"min"`
+	Max        int      `json:"max"`
+	Status     string   `json:"status,omitempty"`
+	Samples    int      `json:"samples,omitempty"`
+	Log        string   `json:"log,omitempty"`
 }
 
 const ident = "[a-zA-Z_$][a-zA-Z0-9_$]*"

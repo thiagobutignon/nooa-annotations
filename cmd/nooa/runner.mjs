@@ -14,20 +14,24 @@ async function load(file) {
   return tsImport(url.href, url.href)
 }
 
+// Monotonic host clock, unaffected by a scenario advancing browser time.
+const elapsed = start => Math.round((performance.now() - start) * 1000) / 1000
 const functions = JSON.parse(readFileSync(0, 'utf8'))
 const results = []
 for (const item of functions) {
   const {file, name, cases, model} = item
   const result = {cases: [], samples: []}
   results.push(result)
+  const start = performance.now()
   try {
     if (item.component) {
-      await runComponent(item, result)
+      await runComponent(item, result, start)
       continue
     }
     const fn = (await load(file))[name]
     if (typeof fn !== 'function') throw Error('Missing export ' + name)
     for (const {args, expected} of cases) {
+      const caseStart = performance.now()
       try {
         const actual = await fn(...args)
         if (!['number','string','boolean'].includes(typeof actual) ||
@@ -38,6 +42,7 @@ for (const item of functions) {
       } catch (err) {
         result.cases.push({error: String(err), status: 'failed'})
       }
+      result.cases.at(-1).durationMs = elapsed(caseStart)
     }
     if (model?.states) {
       for (const [i, state] of model.states.entries()) {
@@ -59,6 +64,8 @@ for (const item of functions) {
     }
   } catch (err) {
     result.error = String(err)
+  } finally {
+    result.durationMs = elapsed(start)
   }
 }
 writeFileSync(3, JSON.stringify(results))

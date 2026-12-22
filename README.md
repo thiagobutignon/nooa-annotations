@@ -40,6 +40,24 @@ Para executar os testes, siga o [primeiro uso](#primeiro-uso). Você pode deixar
 
 O primeiro comando executa 30 casos. O segundo inclui a API e a política, totalizando 46 casos, além das 20 transições do TLC. O modelo se limita a `loginStep`. Para exercitar também o servidor da demonstração e os arquivos de produção, rode `npm run login` e, em outro terminal, `node scripts/login.mjs`.
 
+### Tempo de execução
+
+No VS Code, acompanhe o cronômetro na barra de status. Ao executar pelo painel, o tempo também aparece ao lado dos botões. O resumo mostra o total da CLI. O gráfico React destaca os três cenários mais demorados e abre cada um pelo número. O Chrome exibe os mesmos dados ao importar um relatório. A leitura estática de um diff não tem tempos de teste.
+
+A CLI escreve tempos em cada caso e no fim de `test` e `verify`. No JSON, `durationMs` mede tempo decorrido em milissegundos com relógio monotônico. A duração do relatório inclui leitura, Node, navegador e, em `verify`, o TLC, até a preparação da saída. Cada contrato inclui sua preparação e seus casos. A execução do Java fica separada em `model.durationMs`. O campo `setupMs` no componente mede a preparação até abrir o Chromium. As durações individuais incluem abrir e fechar a página, API, interações e coleta de cobertura. O relógio virtual de `advance` não altera as medições.
+
+Os cenários de cada componente usam até quatro contextos simultâneos por padrão, limitados pela disponibilidade de CPUs e pelo número de cenários. O relatório conserva a ordem das anotações. Como os tempos se sobrepõem, somar os casos pode exceder o total. O navegador é compartilhado dentro do componente. Cada cenário recebe seu próprio contexto, porta, relógio e fixture. Evite estado global na fixture. As funções comuns continuam sequenciais.
+
+```sh
+NOOA_WORKERS=1 ./dist/nooa test examples/login/Login.tsx
+NOOA_WORKERS=4 ./dist/nooa test examples/login/Login.tsx
+./dist/nooa verify --json --graph examples > dist/nooa-report.json
+```
+
+`NOOA_WORKERS` aceita de 1 a 16. Compare as execuções na mesma máquina com os mesmos casos e resultados. Uma expectativa de tela ausente pode esperar até quatro segundos. O teste de 1.000 somas em `scripts/cli.test.mjs` mede um lote aritmético com inicialização da CLI e leitura do JSON. Cenários com Chromium, sessões HTTP e TLC têm custos próprios.
+
+O resumo do GitHub Actions lista as durações por contrato e os cinco casos mais demorados. A etapa de integração lê o relatório produzido por `verify` na mesma execução da CI. Instalação, compilação e testes da ferramenta também contam no tempo total do job.
+
 ### Cenários no próprio componente
 
 Digite `nooa-react` no VS Code ou use um bloco como este acima de um componente exportado por nome, sem props obrigatórias.

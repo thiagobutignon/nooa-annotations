@@ -80,7 +80,26 @@ export function activate(context: vscode.ExtensionContext) {
       }
       const version = doc.version
       const report = await vscode.window.withProgress({location: vscode.ProgressLocation.Window, title: 'NOOA · ' + action},
-        () => run(doc, action))
+        async progress => {
+          if (action === 'scan') return run(doc, action)
+          let target = current
+          const disposed = current?.onDidDispose(() => { target = undefined })
+          const start = performance.now()
+          const tick = () => {
+            const ms = performance.now() - start
+            progress.report({message: (ms / 1000).toFixed(1).replace('.', ',') + ' s'})
+            void target?.webview.postMessage({type: 'progress', ms})
+          }
+          tick()
+          const clock = setInterval(tick, 250)
+          try {
+            return await run(doc, action)
+          } finally {
+            clearInterval(clock)
+            disposed?.dispose()
+            void target?.webview.postMessage({type: 'progress'})
+          }
+        })
       if (doc.version !== version) throw Error('O documento mudou. Execute novamente.')
       mark(doc, report)
       const panel = current ?? vscode.window.createWebviewPanel('nooa', 'NOOA · ' + action, vscode.ViewColumn.Beside,

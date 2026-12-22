@@ -83,6 +83,7 @@ test('TLC catches an implementation bug outside the written cases', {skip: !proc
   const [f] = run('verify', file, undefined, 1).functions
   assert.ok(f.cases.every(c => c.status === 'passed'))
   assert.equal(f.model.samples, 49)
+  assert.ok(f.model.durationMs > 0)
   assert.equal(f.model.status, 'failed')
   assert.match(f.model.log, /Invariant Conforms is violated/)
 })
@@ -129,7 +130,18 @@ test('a missing explicit JAR is a setup error even when the TypeScript cases pas
 })
 
 test('React TSX runs in the same Node batch as the API scenarios', () => {
-  const {functions} = run('test', 'examples')
+  // CI has already run the entire suite with verify in this same job.
+  const artifact = process.env.NOOA_CI_REPORT
+  const report = artifact ? JSON.parse(readFileSync(artifact, 'utf8')) : run('test', 'examples')
+  const {functions} = report
+  assert.equal(report.ok, true)
+  if (artifact) {
+    assert.equal(report.command, 'verify')
+    assert.equal(report.revision, process.env.GITHUB_SHA)
+    assert.equal(functions.find(f => f.name === 'loginStep').model.status, 'passed')
+  }
+  assert.ok(report.durationMs > 0)
+  assert.ok(functions.every(f => f.durationMs >= 0 && f.durationMs <= report.durationMs))
   assert.ok(functions.flatMap(f => f.cases).every(c => c.status === 'passed'))
   const login = functions.find(f => f.component)
   assert.equal(login.name, 'Login')
@@ -137,7 +149,10 @@ test('React TSX runs in the same Node batch as the API scenarios', () => {
   assert.ok(login.coverage.covered > 100 && login.coverage.covered <= login.coverage.total)
   assert.ok(login.cases.some(c => c.actual.includes('HTTP 429')))
   assert.ok(login.cases.some(c => c.actual.includes('axe · 0')))
-  assert.equal(login.cases[0].steps, undefined)
+  assert.ok(login.workers >= 1 && login.workers <= 16)
+  assert.ok(login.setupMs > 0 && login.setupMs < login.durationMs)
+  assert.ok(login.cases.every(c => c.durationMs > 0 && c.durationMs <= login.durationMs))
+  if (!artifact) assert.equal(login.cases[0].steps, undefined)
   const view = functions.find(f => f.name === 'loginView')
   const flow = functions.find(f => f.name === 'loginFlow')
   assert.deepEqual(view.cases.map(c => c.actual), ['active','denied','blocked','error'])
@@ -150,6 +165,7 @@ test('TLC catches a login transition missing from the handwritten cases', {skip:
   const [f] = run('verify', file, undefined, 1).functions
   assert.ok(f.cases.every(c => c.status === 'passed'))
   assert.equal(f.model.samples, 20)
+  assert.ok(f.model.durationMs > 0)
   assert.equal(f.model.status, 'failed')
   assert.match(f.model.log, /"last", "valid", "blocked"/)
 })
@@ -175,6 +191,8 @@ test('static component review validates the DSL and does not execute fixtures', 
   const [f] = run('diagram','-',component.replace(' * Tests:', ' * Fixture: ./missing.ts\n * Tests:')).functions
   assert.equal(f.cases[0].line, 7)
   assert.equal(f.cases[0].steps[1].args[0], 'Hello (world)')
+  assert.equal(f.durationMs, undefined)
+  assert.equal(f.cases[0].durationMs, undefined)
   assert.equal(f.cases[0].status, undefined)
   assert.equal(f.coverage, undefined)
   assert.deepEqual(f.graph.outputs, ['expectVisible("Hello (world)")'])
@@ -197,8 +215,42 @@ test('real browser catches a broken assertion and maps an unused handler to the 
   const report = run('test', file, undefined, 1)
   const [f] = report.functions
   assert.deepEqual(f.cases.map(c => c.status), ['passed','failed'])
+  assert.ok(f.cases[1].durationMs > 0)
   assert.equal(f.cases[1].failedStep, 2)
   assert.equal(report.issues[0].line, 7)
   assert.ok(f.coverage.missed.includes(14), JSON.stringify(f.coverage))
   assert.equal(f.coverage.total - f.coverage.covered, f.coverage.missed.length)
+})
+
+test('1,000 distinct arithmetic examples run in a single timed CLI batch', t => {
+  const cases = Array.from({length:1000}, (_, i) => ' *   case(' + i + ', 1).expect(' + (i+1) + ')')
+  const file = fixture(t, sum.replace(/ \*   case[\s\S]*?(?= \* Origin:)/, cases.join('\n') + '\n'))
+  const start = performance.now()
+  const report = run('test', file)
+  t.diagnostic('1,000 sums with CLI startup and JSON parsing: ' + (performance.now() - start).toFixed(1) + ' ms')
+  assert.ok(report.durationMs > 0)
+  const [f] = report.functions
+  assert.equal(f.cases.length, 1000)
+  assert.ok(f.cases.every((c,i) => c.actual === i+1 && c.status === 'passed' && c.durationMs >= 0))
+})
+
+test('browser concurrency accepts a serial run and rejects invalid limits', t => {
+  const dir = mkdtempSync(join(process.cwd(), 'dist', 'workers-'))
+  t.after(() => rmSync(dir, {recursive:true, force:true}))
+  const file = join(dir, 'Greeting.tsx')
+  writeFileSync(file, component.replace(' * Origin:', ' *   render().expectEnabled("Hello (world)")\n * Origin:'))
+  for (const limit of ['0','1','2','17','bad']) {
+    const res = spawnSync('./dist/nooa', ['test','--json',file], {
+      encoding:'utf8', env:{...process.env, NOOA_WORKERS:limit}
+    })
+    const report = JSON.parse(res.stdout)
+    if (limit === '1' || limit === '2') {
+      assert.equal(res.status, 0, res.stdout)
+      assert.equal(report.functions[0].workers, Number(limit))
+      assert.deepEqual(report.functions[0].cases.map(c => c.actual), ['Hello (world)','Hello (world) ativo'])
+    } else {
+      assert.equal(res.status, 1)
+      assert.match(report.issues[0].message, /NOOA_WORKERS/)
+    }
+  }
 })

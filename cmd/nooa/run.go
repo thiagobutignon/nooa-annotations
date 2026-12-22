@@ -23,8 +23,12 @@ var runner string
 var componentRunner string
 
 type outcome struct {
-	Coverage *contract.Coverage
-	Cases    []struct {
+	DurationMS *float64
+	SetupMS    *float64
+	Workers    int
+	Coverage   *contract.Coverage
+	Cases      []struct {
+		DurationMS *float64
 		FailedStep int
 		Actual     any
 		Status     string
@@ -54,7 +58,7 @@ func execute(r *contract.Report, verify bool) error {
 	program := runner
 	for _, f := range batch {
 		if f.Component {
-			limit += 120 * time.Second
+			limit += time.Duration(max(120, len(f.Cases))) * time.Second
 			program = componentRunner + "\n" + runner
 		}
 	}
@@ -86,12 +90,14 @@ func execute(r *contract.Report, verify bool) error {
 	for i, res := range results {
 		f := &r.Functions[i]
 		f.Coverage = res.Coverage
+		f.DurationMS, f.SetupMS, f.Workers = res.DurationMS, res.SetupMS, res.Workers
 		for j, c := range f.Cases {
 			if j >= len(res.Cases) {
 				break
 			}
 			got := res.Cases[j]
 			f.Cases[j].Status = got.Status
+			f.Cases[j].DurationMS = got.DurationMS
 			f.Cases[j].FailedStep = got.FailedStep
 			f.Cases[j].Actual = got.Actual
 			f.Cases[j].Error = got.Error
@@ -115,12 +121,14 @@ func execute(r *contract.Report, verify bool) error {
 			return fmt.Errorf("incomplete case results")
 		}
 		if verify && f.Model != nil {
+			start := time.Now()
 			f.Model.Status = "error"
 			if err := checkModel(*f, res.Samples); err != nil {
 				r.Problem(f.File, f.Line, err.Error())
 			} else {
 				f.Model.Status = "passed"
 			}
+			f.Model.DurationMS = elapsedMS(start)
 		}
 	}
 	return nil

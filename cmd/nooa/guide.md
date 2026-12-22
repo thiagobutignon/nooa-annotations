@@ -45,3 +45,8 @@ accessibility and ARIA snapshots. Components require the app's dev dependencies
 and Chromium. Run nooa test --json --graph on trusted files to inspect steps,
 failedStep (one-based), line, and V8 coverage.missed. A mapped line hit does
 not imply full branch coverage. Preserve tests for unsupported behavior.
+
+Read durationMs on test/verify reports, contracts, cases and TLC models.
+Rank cases by elapsed time, never sum parallel scenario durations to estimate
+wall time. A component exposes workers and setupMs. Use NOOA_WORKERS=1 to
+investigate cross-scenario interference in shared project dependencies.

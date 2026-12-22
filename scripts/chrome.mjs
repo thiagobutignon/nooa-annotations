@@ -67,6 +67,13 @@ try {
   assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   const dataTSX = JSON.parse(execFileSync('./dist/nooa', ['scan','--json','--graph','examples/login/Login.tsx']))
   const component = dataTSX.functions.find(f => f.component)
+  assert.equal(await panel.locator('.elapsed').count(), 0)
+  dataTSX.durationMs = 4321
+  component.durationMs = 4000
+  component.workers = 4
+  component.setupMs = 700
+  component.cases[0].durationMs = 1234
+  component.cases[2].durationMs = 765
   component.cases[2].status = 'failed'
   component.cases[2].failedStep = 2
   component.cases[2].error = 'Simulação de erro'
@@ -76,6 +83,11 @@ try {
   await panel.locator('.timeline .failed').waitFor({timeout:3000})
   assert.match(await panel.locator('.coverage').innerText(), /5\/6.+[\s\S]*L42/)
   assert.match(await panel.locator('#status').innerText(), /Relatório importado/)
+  assert.match(await panel.locator('.summary').innerText(), /Total 4,32 s/)
+  assert.match(await panel.locator('.scenarios output').innerText(), /765 ms/)
+  await panel.locator('.slowest button').first().evaluate(el => el.click())
+  assert.match(await panel.locator('.scenarios output').innerText(), /1,23 s/)
+  assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   assert.equal(await panel.locator('.actions button').count(), 0)
   // Exercise the VS Code webview's static bootstrap with a real CLI payload.
   const data = execFileSync('./dist/nooa', ['scan','--json','--graph','examples/sum.ts'])
@@ -91,6 +103,10 @@ try {
   await editor.addScriptTag({path:'extensions/vscode/ui/ui.js'})
   assert.equal(await editor.locator('.model text').textContent(), 'TLC · 49')
   await editor.locator('.actions .test').click()
+  await editor.evaluate(() => window.postMessage({type:'progress', ms:1250}, '*'))
+  await editor.getByText('Executando · 1,25 s').waitFor({timeout: 2000})
+  assert.ok(await editor.locator('.actions .verify').isDisabled())
+  await editor.evaluate(() => window.postMessage({type:'progress'}, '*'))
   await editor.locator('.actions .verify').click()
   assert.deepEqual(await editor.evaluate(() => window.actions), ['test','verify'])
   await editor.locator('.input').nth(1).press('Enter')

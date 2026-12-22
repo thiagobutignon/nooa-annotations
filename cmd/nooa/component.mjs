@@ -2,6 +2,7 @@
 import {createServer} from 'node:http'
 import {basename, dirname, join, resolve} from 'node:path'
 import {once} from 'node:events'
+import {availableParallelism} from 'node:os'
 
 async function bundle(item, req, dir, style) {
   const component = JSON.stringify('./' + basename(item.file))
@@ -201,7 +202,9 @@ async function interact(page, steps, origin, app, req, collect) {
   }
 }
 
-async function runComponent(item, result) {
+async function runComponent(item, result, start) {
+  const workers = Number(process.env.NOOA_WORKERS ?? Math.min(4, availableParallelism()))
+  if (!Number.isInteger(workers) || workers < 1 || workers > 16) throw Error('NOOA_WORKERS must be an integer from 1 to 16')
   const file = resolve(item.file), dir = dirname(file)
   const req = createRequire(pathToFileURL(file))
   const {chromium} = req('playwright-core')
@@ -212,21 +215,38 @@ async function runComponent(item, result) {
   const browser = await chromium.launch({executablePath:process.env.CHROME_BIN}).catch(() => {
     throw Error('Chromium indisponível. Execute npx playwright-core install chromium --only-shell ou configure CHROME_BIN.')
   })
-  try {
-    for (const {steps} of item.cases) {
-      const page = await browser.newPage({serviceWorkers:'block'})
-      page.setDefaultTimeout(4000)
-      const server = await serveComponent(assets, fixture?.setup)
-      try {
-        const collect = async () => coverage.add(await page.coverage.stopJSCoverage(), server.origin + '/nooa.js')
-        await page.coverage.startJSCoverage()
-        result.cases.push(await interact(page, steps, server.origin, server.app, req, collect))
-        await collect()
-      } finally {
-        server.close()
-        await page.close()
-      }
+  result.setupMs = elapsed(start)
+  result.workers = Math.min(workers, item.cases.length)
+  // Only the browser process and immutable bundle are shared. New contexts
+  // and servers isolate cookies, mocks, clocks and accounts. Keep source order.
+  async function scenario({steps}) {
+    const caseStart = performance.now()
+    const page = await browser.newPage({serviceWorkers:'block'})
+    page.setDefaultTimeout(4000)
+    let server, outcome
+    try {
+      server = await serveComponent(assets, fixture?.setup)
+      const collect = async () => coverage.add(await page.coverage.stopJSCoverage(), server.origin + '/nooa.js')
+      await page.coverage.startJSCoverage()
+      outcome = await interact(page, steps, server.origin, server.app, req, collect)
+      await collect()
+    } catch {
+      outcome = {status:'failed', error:'Falha na preparação do cenário ou na coleta de cobertura'}
+    } finally {
+      server?.close()
+      await page.close()
     }
+    return {...outcome, durationMs: elapsed(caseStart)}
+  }
+
+  const queue = item.cases.entries()
+  const cases = []
+  async function worker() {
+    for (const [index, entry] of queue) cases[index] = await scenario(entry)
+  }
+  try {
+    await Promise.all(Array.from({length: result.workers}, worker))
+    result.cases = cases
     result.coverage = coverage.report()
   } finally {
     await browser.close()

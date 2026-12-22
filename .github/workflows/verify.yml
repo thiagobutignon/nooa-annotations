@@ -19,25 +19,35 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.25.x'
-          cache: false
+          cache-dependency-path: go.mod
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - run: npm ci --ignore-scripts
-      - run: ./node_modules/.bin/playwright-core install --with-deps chromium --only-shell
+      - name: Prepare Chromium and build NOOA
+        run: |
+          ./node_modules/.bin/playwright-core install --with-deps chromium --only-shell &
+          browser=$!
+          make build
+          wait "$browser"
       - run: npm run login:build
       - run: make tlc
       - run: go vet ./...
-      - run: make build
       - run: node scripts/report.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: nooa-report
           path: dist/nooa-report.json
-      - run: TEST_TLC=1 make test
+      - run: go test ./...
         if: success() || failure()
+      - run: node --test scripts/*.test.mjs
+        if: success() || failure()
+        env:
+          TEST_TLC: '1'
+          NOOA_CI_REPORT: dist/nooa-report.json

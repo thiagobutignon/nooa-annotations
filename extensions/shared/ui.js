@@ -6,6 +6,12 @@ function el(tag, cls, text) {
   return e
 }
 
+function duration(ms) {
+  if (ms >= 1000) return (ms / 1000).toFixed(2).replace('.', ',') + ' s'
+  if (ms < 0.01) return '< 0,01 ms'
+  return ms.toFixed(ms < 1 ? 2 : 0).replace('.', ',') + ' ms'
+}
+
 function field(label, value) {
   const row = el('div', 'field')
   row.append(el('span', 'label', label), el('div', '', value))
@@ -127,10 +133,10 @@ function componentGraph(f) {
       path.append(entry)
     })
     result.className = c.status || ''
-    result.textContent = 'L' + c.line + ' · ' + (c.error || c.actual || 'Sem execução')
+    result.textContent = 'L' + c.line + ' · ' + (Number.isFinite(c.durationMs) ? duration(c.durationMs) + ' · ' : '') + (c.error || c.actual || 'Sem execução')
   }
   f.cases.forEach((c, i) => {
-    const title = (i+1) + ' · ' + c.steps.map(label).join(' → ')
+    const title = (i+1) + ' · ' + (Number.isFinite(c.durationMs) ? duration(c.durationMs) + ' · ' : '') + c.steps.map(label).join(' → ')
     const button = el('button', c.status, i+1)
     button.title = title
     button.setAttribute('aria-label', title + (c.status === 'failed' ? ' · falhou' : c.status ? ' · passou' : ''))
@@ -139,17 +145,31 @@ function componentGraph(f) {
     picker.append(el('option', '', (c.status === 'failed' ? '✕ ' : c.status ? '✓ ' : '') + title))
   })
   picker.onchange = () => select(picker.selectedIndex)
-  figure.append(caption, buttons, picker, path, result)
+  figure.append(caption)
+  const slowest = f.cases.map((c,i) => ({i, ms:c.durationMs})).filter(c => Number.isFinite(c.ms))
+    .sort((a,b) => b.ms - a.ms).slice(0, 3)
+  if (slowest.length) {
+    const timings = el('div', 'slowest')
+    timings.append(el('span', '', 'Mais demorados'))
+    for (const {i,ms} of slowest) {
+      const link = el('button', '', '#' + (i+1) + ' · ' + duration(ms))
+      link.onclick = () => select(i)
+      timings.append(link)
+    }
+    figure.append(timings)
+  }
+  figure.append(buttons, picker, path, result)
   select(Math.max(0, f.cases.findIndex(c => c.status === 'failed')))
   return figure
 }
 
 function functionCases(box, f) {
 
+  const timed = f.cases.some(c => Number.isFinite(c.durationMs))
   const cases = el('table')
   const head = cases.createTHead().insertRow()
   const ran = f.cases.some(c => c.status)
-  for (const title of ['Entrada', 'Esperado', ran ? 'Obtido' : '']) head.append(el('th', '', title))
+  for (const title of ['Entrada', 'Esperado', ran ? 'Obtido' : '', ...(timed ? ['Tempo'] : [])]) head.append(el('th', '', title))
   const body = cases.createTBody()
   for (const c of f.cases) {
     const row = body.insertRow()
@@ -157,6 +177,7 @@ function functionCases(box, f) {
                el('td', '', JSON.stringify(c.expected)))
     const actual = c.error || JSON.stringify(c.actual)
     row.append(el('td', c.status, c.status ? (c.status === 'passed' ? '✓ ' : '✕ ') + actual : ''))
+    if (timed) row.append(el('td', 'elapsed', Number.isFinite(c.durationMs) ? duration(c.durationMs) : '—'))
   }
   box.append(caseGraph(f, Array.from(body.rows)), cases)
 }
@@ -168,10 +189,15 @@ function card(f) {
   const loc = el('span', 'path', (file ? file + ' · ' : '') + 'L' + f.line)
   loc.title = f.file
   top.append(loc)
+  if (Number.isFinite(f.durationMs)) top.append(el('span','pill elapsed', duration(f.durationMs)))
   if (f.change) top.append(el('b', 'pill ' + f.change, f.change === 'before' ? 'Antes' : 'Depois'))
   box.append(top, el('h2', '', f.name), el('code', 'sig', f.signature), el('p', '', f.description))
 
   if (f.component) {
+    if (Number.isFinite(f.setupMs)) {
+      box.append(el('div', 'setup', 'Preparação · ' + duration(f.setupMs) + ' · ' +
+        (f.workers === 1 ? 'execução sequencial' : 'até ' + f.workers + ' cenários simultâneos')))
+    }
     if (f.coverage) {
       const {covered, total, missed} = f.coverage
       const cov = el('div', 'coverage', 'V8 · ' + covered + '/' + total + ' linhas mapeadas no Chromium')
@@ -194,7 +220,7 @@ function card(f) {
       error: 'verificação não concluída'
     }[m.status] || 'sem execução'
     const domain = m.states ? m.states.length + ' estados × ' + m.events.length + ' eventos' : '[' + m.min + '..' + m.max + ']'
-    box.append(field('TLA+ / TLC', (m.rule || m.path) + ' · ' + domain + ' · ' + status))
+    box.append(field('TLA+ / TLC', (m.rule || m.path) + ' · ' + domain + ' · ' + status + (Number.isFinite(m.durationMs) ? ' · ' + duration(m.durationMs) : '')))
     if (m.log) {
       const log = el('details')
       log.append(el('summary', '', 'Registro do TLC'), el('pre', '', m.log))
@@ -231,7 +257,9 @@ function render(report, subtitle) {
     message += ' · TLC ' + (verified.length === models.length ? '✓ ' + pairs + ' pares verificados'
       : models.some(m => m.status === 'failed') ? '✕ divergência' : 'incompleto')
   }
-  root.append(el('div', 'summary', message))
+  const summary = el('div', 'summary', message)
+  if (ran && Number.isFinite(report.durationMs)) summary.prepend(el('strong','elapsed', 'Total ' + duration(report.durationMs) + ' · '))
+  root.append(summary)
   if (report.trusted && typeof acquireVsCodeApi === 'function' && items.length) {
     const editor = acquireVsCodeApi()
     const actions = el('div', 'actions')
@@ -241,6 +269,14 @@ function render(report, subtitle) {
       button.addEventListener('click', () => editor.postMessage(action))
       actions.append(button)
     }
+    const live = el('span', 'elapsed')
+    live.setAttribute('role', 'status')
+    window.addEventListener('message', ({data}) => {
+      if (data?.type !== 'progress') return
+      live.textContent = Number.isFinite(data.ms) ? 'Executando · ' + duration(data.ms) : ''
+      for (const button of actions.querySelectorAll('button')) button.disabled = !!live.textContent
+    })
+    actions.append(live)
     header.append(actions)
   }
   for (const e of issues) root.append(el('div', 'issue', e.file + ':' + e.line + ' · ' + e.message))

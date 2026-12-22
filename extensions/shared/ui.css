@@ -81,3 +81,12 @@ tr.current { background: var(--soft) }
 .coverage { font-size: 13px; margin-top: 12px; color: var(--muted) }
 .coverage progress { display: block; width: 100%; margin-top: 5px; height: 8px; accent-color: var(--accent) }
 #status a { color: var(--accent) }
+
+.elapsed, .slowest { font-variant-numeric: tabular-nums }
+.summary strong { color: var(--ink) }
+td.elapsed { color: var(--muted); text-align: right }
+.setup, .slowest, .actions .elapsed { color: var(--muted); font-size: 12px }
+.actions, .slowest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px }
+.actions button:disabled { cursor: wait; opacity: .6 }
+.slowest { padding: 12px 12px 0 }
+.slowest button { color: var(--accent); background: var(--soft); padding: 4px 7px }
