@@ -200,12 +200,25 @@ func checkModel(f contract.Function, samples [][3]int) error {
 	}
 	defer os.RemoveAll(dir)
 	width := m.Max - m.Min + 1
-	if len(samples) != width*width {
+	count := width * width
+	next := "UNCHANGED sample"
+	if len(m.States) > 0 {
+		count = len(m.States) * len(m.Events)
+		next = `sample' \in Samples /\ sample'[1] = sample[3]`
+	}
+	if len(samples) != count {
 		return fmt.Errorf("incomplete TLC samples")
 	}
 	m.Samples = len(samples)
 	var tuples []string
-	for _, s := range samples {
+	for index, s := range samples {
+		if len(m.States) > 0 {
+			if s[0] != index/len(m.Events) || s[1] != index%len(m.Events) || s[2] < 0 || s[2] >= len(m.States) {
+				return fmt.Errorf("invalid state transition")
+			}
+			tuples = append(tuples, fmt.Sprintf("<<%q, %q, %q>>", m.States[s[0]], m.Events[s[1]], m.States[s[2]]))
+			continue
+		}
 		tuples = append(tuples, fmt.Sprintf("<<%d, %d, %d>>", s[0], s[1], s[2]))
 	}
 	files["NooaCheck.tla"] = fmt.Sprintf(`---- MODULE NooaCheck ----
@@ -213,10 +226,10 @@ func checkModel(f contract.Function, samples [][3]int) error {
 VARIABLE sample
 Samples == {%s}
 Init == sample \in Samples
-Next == UNCHANGED sample
+Next == %s
 Conforms == sample[3] = Expected(sample[1], sample[2])
 ====
-`, preamble, strings.Join(tuples, ",\n            "))
+`, preamble, strings.Join(tuples, ",\n            "), next)
 	files["NooaCheck.cfg"] = "INIT Init\nNEXT Next\nINVARIANT Conforms\n"
 	for file, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0600); err != nil {

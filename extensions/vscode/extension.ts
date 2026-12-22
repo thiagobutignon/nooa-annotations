@@ -42,7 +42,7 @@ export function activate(context: vscode.ExtensionContext) {
     }))
   }
 
-  const provider = vscode.languages.registerCodeLensProvider({ language: 'typescript', scheme: 'file' }, {
+  const provider = vscode.languages.registerCodeLensProvider([{ language: 'typescript', scheme: 'file' }, {language: 'typescriptreact', scheme: 'file'}], {
     async provideCodeLenses(doc, token) {
       const version = doc.version
       if (!doc.getText().includes('@nooa')) {
@@ -72,7 +72,7 @@ export function activate(context: vscode.ExtensionContext) {
   async function show(action: Action, uri?: vscode.Uri, line?: number, current?: vscode.WebviewPanel) {
     try {
       const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document
-      if (!doc || doc.uri.scheme !== 'file' || !doc.fileName.endsWith('.ts')) throw Error('Abra um arquivo .ts.')
+      if (!doc || doc.uri.scheme !== 'file' || !/\.tsx?$/.test(doc.fileName)) throw Error('Abra um arquivo .ts ou .tsx.')
       if (action !== 'scan') {
         if (!vscode.workspace.isTrusted) throw Error('Execução desativada em workspace restrito.')
         if (doc.isDirty) throw Error('Salve o arquivo antes de executar os casos.')

@@ -15,6 +15,9 @@
    distance, difference, product, min and max default to [-3..3]. Override
    with e.g. TLC: distance [-4..4]. Omit the field for other functions.
    The diagram is generated from the cases. Do not write a graph or a .tla file.
+   TLC: login is for the specific loginStep(state, event) policy in examples/login.
+   Keep React .tsx helpers importable in Node and install tsx in the app.
+   Never put credentials or session IDs in cases. Use isolated scenario names.
 6. Run nooa test --json or nooa verify --json only on trusted files.
    Read issues, cases[].status and model.status. A scan is never a test run.
 

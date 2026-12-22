@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "types": ["node", "react", "react-dom"],
+    "module": "NodeNext",
+    "target": "ES2022",
+    "jsx": "react-jsx",
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "*.tsx", "*.d.ts"]
+}

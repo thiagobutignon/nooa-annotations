@@ -72,7 +72,7 @@ function caseGraph(f, rows) {
   svg.append(svgNode('text', {x: 180, y: mid - 23, class: 'origin'}, origin))
   if (f.model) {
     const m = f.model
-    const pairs = (m.max - m.min + 1) ** 2
+    const pairs = m.states ? m.states.length * m.events.length : (m.max - m.min + 1) ** 2
     edges.append(svgNode('path', {class: 'model-link', d: 'M180 ' + (mid + 14) + ' v18'}))
     node(180, mid + 46, 'TLC · ' + pairs, 'model ' + (m.status || ''), pairs + ' pares · ' + (m.rule || m.path))
   }
@@ -132,7 +132,8 @@ function card(f) {
       failed: '✕ divergência no modelo',
       error: 'verificação não concluída'
     }[m.status] || 'sem execução'
-    box.append(field('TLA+ / TLC', (m.rule || m.path) + '  [' + m.min + '..' + m.max + '] · ' + status))
+    const domain = m.states ? m.states.length + ' estados × ' + m.events.length + ' eventos' : '[' + m.min + '..' + m.max + ']'
+    box.append(field('TLA+ / TLC', (m.rule || m.path) + ' · ' + domain + ' · ' + status))
     if (m.log) {
       const log = el('details')
       log.append(el('summary', '', 'Registro do TLC'), el('pre', '', m.log))

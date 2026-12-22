@@ -28,6 +28,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci --ignore-scripts
+      - run: npm run login:build
       - run: make tlc
       - run: go vet ./...
       - run: TEST_TLC=1 make test

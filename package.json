@@ -4,16 +4,28 @@
   "type": "module",
   "scripts": {
     "build": "make build",
-    "test": "make test"
+    "test": "make test",
+    "login:build": "tsc -p examples/login && esbuild examples/login/main.tsx --bundle --minify --loader:.woff2=file --outdir=dist/login && cp examples/login/index.html dist/login/",
+    "login": "npm run login:build && node examples/login/server.ts"
   },
   "dependencies": {
-    "libphonenumber-js": "1.13.19"
+    "@fontsource-variable/manrope": "5.3.2",
+    "@hono/node-server": "2.1.13",
+    "hono": "5.0.5",
+    "libphonenumber-js": "1.13.19",
+    "lucide-react": "1.95.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@types/vscode": "1.150.0",
     "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
     "playwright-core": "1.66.1",
+    "tsx": "4.23.16",
     "typescript": "7.1.2"
   },
   "overrides": {

@@ -51,13 +51,15 @@ type Case struct {
 }
 
 type Model struct {
-	Path    string `json:"path,omitempty"`
-	Rule    string `json:"rule,omitempty"`
-	Min     int    `json:"min"`
-	Max     int    `json:"max"`
-	Status  string `json:"status,omitempty"`
-	Samples int    `json:"samples,omitempty"`
-	Log     string `json:"log,omitempty"`
+	States  []string `json:"states,omitempty"`
+	Events  []string `json:"events,omitempty"`
+	Path    string   `json:"path,omitempty"`
+	Rule    string   `json:"rule,omitempty"`
+	Min     int      `json:"min"`
+	Max     int      `json:"max"`
+	Status  string   `json:"status,omitempty"`
+	Samples int      `json:"samples,omitempty"`
+	Log     string   `json:"log,omitempty"`
 }
 
 const ident = "[a-zA-Z_$][a-zA-Z0-9_$]*"
@@ -256,12 +258,16 @@ func parse(f *Function, body, after string, partial bool) error {
 		v = old
 	}
 	if v != "" && v != "none" {
-		if strings.Join(types, ",") != "int,int" || m[3] != "int" {
-			return fmt.Errorf("TLC requires (int, int): int")
-		}
 		model, err := parseModel(v)
 		if err != nil {
 			return err
+		}
+		want := "int"
+		if len(model.States) > 0 {
+			want = "string"
+		}
+		if len(types) != 2 || types[0] != want || types[1] != want || m[3] != want {
+			return fmt.Errorf("TLC %s requires (%s, %s): %s", model.Label(), want, want, want)
 		}
 		f.Model = model
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/thiagobutignon/nooa-annotations/internal/contract"
 )
 
-const usage = `nooa scan|test|verify|diagram [--json] <file.ts|directory>...
+const usage = `nooa scan|test|verify|diagram [--json] <file.ts|file.tsx|directory>...
 nooa scan|diff [--json] -     read TypeScript or unified diff on stdin
 nooa search [--json] <terms>  query the public npm registry
 nooa scan --json --graph      include graph data in a report
@@ -47,7 +47,7 @@ func read(r *contract.Report, paths []string) {
 				}
 				return nil
 			}
-			if !strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".d.ts") || !d.Type().IsRegular() {
+			if !contract.IsSource(path) || !d.Type().IsRegular() {
 				return nil
 			}
 			abs, err := filepath.Abs(path)

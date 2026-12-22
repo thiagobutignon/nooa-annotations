@@ -34,7 +34,7 @@ test('scan, diagram and execution share one contract', () => {
   assert.match(run('diagram', 'examples').diagram, /TLC sum · -3..3/)
   const report = run('test', 'examples')
   assert.ok(report.functions.flatMap(f => f.cases).every(c => c.status === 'passed'))
-  assert.equal(report.functions[0].cases[2].actual, false)
+  assert.equal(report.functions.find(f => f.name === 'isUSPhone').cases[2].actual, false)
 })
 
 test('invalid signatures, values, domains and missing reasoning fail closed', () => {
@@ -126,4 +126,22 @@ test('a missing explicit JAR is a setup error even when the TypeScript cases pas
   assert.match(report.issues[0].message, /TLA2TOOLS_JAR/)
   assert.equal(report.functions[0].model.status, 'error')
   assert.ok(report.functions[0].cases.every(c => c.status === 'passed'))
+})
+
+test('React TSX runs in the same Node batch as the API scenarios', () => {
+  const {functions} = run('test', 'examples/login')
+  const view = functions.find(f => f.name === 'loginView')
+  const flow = functions.find(f => f.name === 'loginFlow')
+  assert.deepEqual(view.cases.map(c => c.actual), ['active','denied','blocked','error'])
+  assert.deepEqual(flow.cases.map(c => c.actual), [401,200,401,401,429,200,401,401])
+})
+
+test('TLC catches a login transition missing from the handwritten cases', {skip: !process.env.TEST_TLC}, t => {
+  const src = readFileSync('examples/login/policy.ts', 'utf8')
+  const file = fixture(t, src.replace("if (event === 'timeout')", "if (state === 'last' && event === 'valid') return 'blocked'\n  if (event === 'timeout')"))
+  const [f] = run('verify', file, undefined, 1).functions
+  assert.ok(f.cases.every(c => c.status === 'passed'))
+  assert.equal(f.model.samples, 20)
+  assert.equal(f.model.status, 'failed')
+  assert.match(f.model.log, /"last", "valid", "blocked"/)
 })

@@ -20,6 +20,9 @@ var rules = map[string]string{
 var modelSpec = regexp.MustCompile(`^([a-zA-Z0-9_./-]+)(?:\s+\[(-?\d+)\.\.(-?\d+)\])?$`)
 
 func parseModel(v string) (*Model, error) {
+	if v == "login" {
+		return &Model{Rule: v, States: []string{"ready", "retry", "last", "blocked", "active"}, Events: []string{"valid", "invalid", "timeout", "logout"}}, nil
+	}
 	parts := modelSpec.FindStringSubmatch(v)
 	if parts == nil {
 		return nil, fmt.Errorf("expected TLC rule with optional [min..max]")
@@ -30,7 +33,7 @@ func parseModel(v string) (*Model, error) {
 	} else if strings.HasSuffix(parts[1], ".tla") {
 		m.Path = parts[1]
 	} else {
-		return nil, fmt.Errorf("unknown TLC rule %q (sum, distance, difference, product, min, max or a .tla file)", parts[1])
+		return nil, fmt.Errorf("unknown TLC rule %q (sum, distance, difference, product, min, max, login or a .tla file)", parts[1])
 	}
 	if parts[2] != "" {
 		lo, e1 := strconv.Atoi(parts[2])
@@ -50,4 +53,22 @@ func (m Model) Label() string {
 	return m.Path
 }
 
-func (m Model) Expected() string { return rules[m.Rule] }
+func (m Model) Expected() string {
+	if m.Rule == "login" {
+		return `
+  CASE a = "blocked" -> IF b = "timeout" THEN "ready" ELSE "blocked"
+    [] a = "active" -> IF b \in {"timeout","logout"} THEN "ready" ELSE "active"
+    [] OTHER -> CASE b = "timeout" -> "ready"
+                  [] b = "valid" -> "active"
+                  [] b = "invalid" -> IF a = "ready" THEN "retry" ELSE IF a = "retry" THEN "last" ELSE "blocked"
+                  [] OTHER -> a`
+	}
+	return rules[m.Rule]
+}
+
+func (m Model) Domain() string {
+	if len(m.States) > 0 {
+		return fmt.Sprintf("%d states × %d events", len(m.States), len(m.Events))
+	}
+	return fmt.Sprintf("%d..%d", m.Min, m.Max)
+}

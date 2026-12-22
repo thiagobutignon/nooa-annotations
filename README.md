@@ -18,6 +18,22 @@ Escreva os exemplos junto da função TypeScript. A CLI em Go lê o contrato, ex
 export const sum = (a: number, b: number): number => a + b
 ```
 
+## Login em React
+
+Com Node.js 24, rode `npm ci --ignore-scripts` e `npm run login`. Abra [a tela local](http://127.0.0.1:4173) e clique em **Entrar com conta de teste**. Para testar tentativas inválidas, crie uma conta com dados fictícios, saia e informe uma senha incorreta três vezes. O bloqueio dura 30 segundos. A sessão expira após 15 minutos.
+
+![Tela de login em React com fluxo de autenticação](docs/login.png)
+
+| Arquivo | O que o NOOA executa |
+| --- | --- |
+| [Login.tsx](examples/login/Login.tsx) | Quatro casos da função usada pelo formulário para interpretar o status HTTP |
+| [policy.ts](examples/login/policy.ts) | Oito casos e a regra `TLC: login` que compara 5 estados × 4 eventos com o modelo |
+| [scenarios.ts](examples/login/scenarios.ts) | Oito cenários das rotas Hono, com credenciais aleatórias e relógio controlado |
+
+Use `./dist/nooa verify examples/login` após instalar as ferramentas. O TLC verifica as transições abstratas de `loginStep`. As rotas, cookies e tempos são exercitados separadamente. Para testar a interface de ponta a ponta com o servidor rodando, configure `CHROME_BIN` para o Chromium ou Chrome for Testing e rode `node scripts/login.mjs`.
+
+O servidor escuta apenas em loopback. Contas, bloqueios e sessões ficam em memória e são descartados ao reiniciar. A senha é processada com [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) e sal aleatório. A sessão usa um identificador opaco em [cookie HttpOnly e SameSite Strict](https://hono.dev/docs/helpers/cookie), por HTTP local. O exemplo é para desenvolvimento, com dados fictícios. Mantenha senhas e tokens fora dos comentários, que aparecem na CLI e nos diffs.
+
 ## Gráfico interativo
 
 O Go monta o grafo a partir dos casos. No VS Code, clique em **NOOA · Ver gráfico** sobre a função. No Chrome, abra o painel da extensão no PR. Selecione uma entrada no gráfico ou uma linha na tabela para destacar o caminho até a saída esperada. A legenda mostra o valor completo. O gráfico funciona sem Java e sem executar TypeScript.
@@ -61,7 +77,7 @@ git diff -U30 | ./dist/nooa diff --json -
 | --- | --- |
 | `guide` | Instruções para pesquisar, anotar e verificar uma implementação |
 | `search` | Até dez candidatos com descrição, versão, data, licença e links da [API pública do npm](https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md#get-v1search) |
-| `scan` | Lê os arquivos `.ts` ou a entrada padrão com `-`. Confere campos, argumentos e exportação |
+| `scan` | Lê os arquivos `.ts`, `.tsx` ou a entrada padrão com `-`. Confere campos, argumentos e exportação |
 | `diff` | Lê um diff unificado pela entrada padrão e separa os lados `before` e `after` |
 | `diagram` | Emite um grafo Mermaid das funções, casos, origens e modelos |
 | `test` | Executa os casos em lote com um único processo Node |
@@ -80,7 +96,7 @@ Em [phone.ts](examples/phone.ts), um telefone canadense e um americano começam 
 - `Origin` aceita `ai`, `human` ou `library <import>`. Use `library` quando a biblioteca fornece a lógica principal, inclusive se a IA escreveu o código de integração.
 - `Alternatives` e `Reason` são obrigatórios. Para bibliotecas, inclua `Source` com HTTPS. O campo `importVisible` indica se a leitura textual encontrou um import direto com aquele caminho no arquivo ou trecho. A autoria é declarada. Encontrar o import também não garante que a função o utiliza.
 - Use um bloco JSDoc com `@nooa` em linha própria acima de `export const nome = (...)` ou `export function nome(...)`. Os casos aceitam escalares JSON dos tipos `int`, `number`, `string` e `boolean`. `int` corresponde a um inteiro seguro do JavaScript. Para casos em linhas diferentes, dispense a vírgula.
-- O leitor reconhece um subconjunto textual de TypeScript. Prefira parâmetros simples e exports nomeados. Strings com exemplos de JSDoc podem gerar falsos positivos. Não há verificação geral de tipos. Use sintaxe TypeScript que o Node consiga carregar diretamente.
+- O leitor reconhece um subconjunto textual de TypeScript. Prefira parâmetros simples e exports nomeados. Strings com exemplos de JSDoc podem gerar falsos positivos. Não há verificação geral de tipos. Para `.ts`, use sintaxe TypeScript que o Node consiga carregar diretamente. A execução de `.tsx` usa o pacote `tsx` instalado no projeto. Separe componentes React do ponto de entrada que acessa o DOM, pois os casos rodam em Node.
 
 ## O que o TLC verifica
 
@@ -110,7 +126,7 @@ Cada tripla é um estado inicial. A transição mantém o estado. O invariante c
 
 A garantia cobre as observações do domínio finito escolhido. Ela não prova correção para todos os números, pureza ou efeitos colaterais. Veja [Model Checking TLA+ Specifications](https://lamport.azurewebsites.net/pubs/yuanyu-model-checking.pdf) e o [exemplo DieHard](https://github.com/tlaplus/Examples/tree/master/specifications/DieHard).
 
-Nesta versão o modelo aceita duas entradas `int`, resultado inteiro entre −2147483647 e 2147483647 e até 64 valores por eixo entre −10000 e 10000. Os arquivos gerados são removidos ao final da execução. Para especificações próprias, a sintaxe antiga `TLA+/TLC: models/Custom.tla [-3..3]` continua aceita com um módulo autônomo relativo ao arquivo TypeScript, que define `Expected(a,b)`. Os exemplos anotados substituem a escrita de testes individuais nesses casos. Integrações, efeitos e cenários complexos ainda precisam de cobertura própria.
+Para as regras aritméticas, o modelo aceita duas entradas `int`, resultado inteiro entre −2147483647 e 2147483647 e até 64 valores por eixo entre −10000 e 10000. Os arquivos gerados são removidos ao final da execução. Para especificações próprias, a sintaxe antiga `TLA+/TLC: models/Custom.tla [-3..3]` continua aceita com um módulo autônomo relativo ao arquivo TypeScript, que define `Expected(a,b)`. Os exemplos anotados substituem a escrita de testes individuais nesses casos. Integrações, efeitos e cenários complexos ainda precisam de cobertura própria.
 
 ## Extensões
 

@@ -51,6 +51,15 @@ try {
   },diff.replace('Regex local', '<img src=x>'))
   await panel.getByText(/<img src=x>/).waitFor({timeout: 3000})
   assert.equal(await panel.locator('img').count(), 0)
+  const tsx = readFileSync('examples/login/Login.tsx', 'utf8').trimEnd().split('\n')
+  const reactDiff = ['diff --git a/Login.tsx b/Login.tsx', '--- /dev/null', '+++ b/Login.tsx',
+    '@@ -0,0 +1,' + tsx.length + ' @@', ...tsx.map(line => '+' + line)].join('\n')
+  await panel.evaluate(value => {
+    document.querySelector('textarea').value = value
+    document.querySelector('#paste').click()
+  }, reactDiff)
+  await panel.getByRole('heading', {name:'loginView'}).waitFor({timeout:3000})
+  assert.equal(await panel.locator('.graph .input').count(), 4)
   // Exercise the VS Code webview's static bootstrap with a real CLI payload.
   const data = execFileSync('./dist/nooa', ['scan','--json','--graph','examples/sum.ts'])
   const editor = await context.newPage()

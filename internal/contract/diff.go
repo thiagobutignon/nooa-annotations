@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+func IsSource(path string) bool {
+	return strings.HasSuffix(path, ".tsx") || (strings.HasSuffix(path, ".ts") && !strings.HasSuffix(path, ".d.ts"))
+}
+
 var hunk = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 
 // Review keeps old and new sides separate. Never stitch noncontiguous hunks.
@@ -18,10 +22,10 @@ func Review(diff string) Report {
 		if left == 0 && right == 0 {
 			return
 		}
-		if strings.HasSuffix(before, ".ts") {
+		if IsSource(before) {
 			r.Scan(before, old.String(), left, "before")
 		}
-		if strings.HasSuffix(after, ".ts") {
+		if IsSource(after) {
 			r.Scan(after, new.String(), right, "after")
 		}
 		old.Reset()

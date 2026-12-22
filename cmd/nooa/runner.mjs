@@ -1,8 +1,18 @@
 // One process per batch. Protocol messages go to a separate descriptor so
 // application logs cannot corrupt the CLI's JSON output.
+import {createRequire} from 'node:module'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual} from 'node:util'
+
+async function load(file) {
+  const url = pathToFileURL(file)
+  if (!file.endsWith('.tsx')) return import(url.href)
+  // Resolve the optional TSX loader from the app, even in a standalone editor.
+  const entry = createRequire(url).resolve('tsx/esm/api')
+  const {tsImport} = await import(pathToFileURL(entry).href)
+  return tsImport(url.href, url.href)
+}
 
 const functions = JSON.parse(readFileSync(0, 'utf8'))
 const results = []
@@ -10,7 +20,7 @@ for (const {file, name, cases, model} of functions) {
   const result = {cases: [], samples: []}
   results.push(result)
   try {
-    const fn = (await import(pathToFileURL(file).href))[name]
+    const fn = (await load(file))[name]
     if (typeof fn !== 'function') throw Error('Missing export ' + name)
     for (const {args, expected} of cases) {
       try {
@@ -24,7 +34,15 @@ for (const {file, name, cases, model} of functions) {
         result.cases.push({error: String(err), status: 'failed'})
       }
     }
-    if (model) {
+    if (model?.states) {
+      for (const [i, state] of model.states.entries()) {
+        for (const [j, event] of model.events.entries()) {
+          const next = model.states.indexOf(await fn(state, event))
+          if (next < 0) throw Error('Unknown state returned for ' + state + ' / ' + event)
+          result.samples.push([i, j, next])
+        }
+      }
+    } else if (model) {
       for (let a = model.min; a <= model.max; a++) {
         for (let b = model.min; b <= model.max; b++) {
           const value = await fn(a,b)

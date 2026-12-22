@@ -54,7 +54,7 @@ func (r Report) Mermaid() string {
 		fmt.Fprintf(&b, "  f%d[\"%s\"] --> c%d[\"%d cases\"]\n", i, f.Name, i, len(f.Cases))
 		fmt.Fprintf(&b, "  f%d --> o%d[\"%s\"]\n", i, i, f.Origin)
 		if m := f.Model; m != nil {
-			fmt.Fprintf(&b, "  f%d --> t%d[\"TLC %s · %d..%d\"]\n", i, i, m.Label(), m.Min, m.Max)
+			fmt.Fprintf(&b, "  f%d --> t%d[\"TLC %s · %s\"]\n", i, i, m.Label(), m.Domain())
 		}
 		ids := make([][]string, len(f.Graph.Outputs))
 		for j, in := range f.Graph.Inputs {
