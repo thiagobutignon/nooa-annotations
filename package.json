@@ -5,6 +5,10 @@
   "scripts": {
     "build": "make build",
     "test": "make test",
+    "test:unit": "make cli && ./dist/nooa test --unit examples",
+    "test:integration": "make cli && ./dist/nooa test --integration examples",
+    "test:e2e": "make cli && ./dist/nooa test --e2e examples",
+    "test:coverage": "make cli && ./dist/nooa test --all --coverage examples",
     "login:build": "tsc -p examples/login && esbuild examples/login/main.tsx --bundle --minify --loader:.woff2=file --outdir=dist/login && cp examples/login/index.html dist/login/",
     "login": "npm run login:build && node examples/login/server.ts"
   },
@@ -28,6 +32,8 @@
     "@vscode/vsce": "4.1.1",
     "axe-core": "4.14.1",
     "esbuild": "0.28.2",
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
     "playwright-core": "1.66.1",
     "tsx": "4.23.16",
     "typescript": "7.1.2"

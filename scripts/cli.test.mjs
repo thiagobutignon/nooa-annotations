@@ -8,8 +8,8 @@ import { join } from 'node:path'
 const sum = readFileSync('examples/sum.ts', 'utf8')
 const phone = readFileSync('examples/phone.ts', 'utf8')
 
-function run(cmd, target, input, status = 0) {
-  const result = spawnSync('./dist/nooa', [cmd, '--json', target], { input, encoding: 'utf8' })
+function run(cmd, target, input, status = 0, ...flags) {
+  const result = spawnSync('./dist/nooa', [cmd, '--json', ...flags, target], { input, encoding: 'utf8' })
   assert.equal(result.status, status, result.stderr + result.stdout)
   const report = JSON.parse(result.stdout)
   assert.equal(report.ok, status === 0)
@@ -129,10 +129,10 @@ test('a missing explicit JAR is a setup error even when the TypeScript cases pas
   assert.ok(report.functions[0].cases.every(c => c.status === 'passed'))
 })
 
-test('React TSX runs in the same Node batch as the API scenarios', () => {
+test('the full report includes React, unit and API scenarios', () => {
   // CI has already run the entire suite with verify in this same job.
   const artifact = process.env.NOOA_CI_REPORT
-  const report = artifact ? JSON.parse(readFileSync(artifact, 'utf8')) : run('test', 'examples')
+  const report = artifact ? JSON.parse(readFileSync(artifact, 'utf8')) : run('test', 'examples', undefined, 0, '--all')
   const {functions} = report
   assert.equal(report.ok, true)
   if (artifact) {
@@ -146,7 +146,10 @@ test('React TSX runs in the same Node batch as the API scenarios', () => {
   const login = functions.find(f => f.component)
   assert.equal(login.name, 'Login')
   assert.equal(login.cases.length, 26)
-  assert.ok(login.coverage.covered > 100 && login.coverage.covered <= login.coverage.total)
+  if (artifact) {
+    assert.ok(report.coverage.lines.covered > 0)
+    assert.ok(report.coverage.files.some(f => f.file === 'examples/login/Login.tsx' && f.lines.covered > 0))
+  } else assert.ok(login.coverage.covered > 100 && login.coverage.covered <= login.coverage.total)
   assert.ok(login.cases.some(c => c.actual.includes('HTTP 429')))
   assert.ok(login.cases.some(c => c.actual.includes('axe · 0')))
   assert.ok(login.workers >= 1 && login.workers <= 16)
@@ -212,7 +215,7 @@ test('real browser catches a broken assertion and maps an unused handler to the 
   t.after(() => rmSync(dir, {recursive:true, force:true}))
   const file = join(dir, 'Greeting.tsx')
   writeFileSync(file, component.replace(' * Origin:', ' *   render().expectDisabled("Hello (world)")\n * Origin:'))
-  const report = run('test', file, undefined, 1)
+  const report = run('test', file, undefined, 1, '--e2e')
   const [f] = report.functions
   assert.deepEqual(f.cases.map(c => c.status), ['passed','failed'])
   assert.ok(f.cases[1].durationMs > 0)
@@ -240,7 +243,7 @@ test('browser concurrency accepts a serial run and rejects invalid limits', t =>
   const file = join(dir, 'Greeting.tsx')
   writeFileSync(file, component.replace(' * Origin:', ' *   render().expectEnabled("Hello (world)")\n * Origin:'))
   for (const limit of ['0','1','2','17','bad']) {
-    const res = spawnSync('./dist/nooa', ['test','--json',file], {
+    const res = spawnSync('./dist/nooa', ['test','--e2e','--json',file], {
       encoding:'utf8', env:{...process.env, NOOA_WORKERS:limit}
     })
     const report = JSON.parse(res.stdout)
@@ -253,4 +256,64 @@ test('browser concurrency accepts a serial run and rejects invalid limits', t =>
       assert.match(report.issues[0].message, /NOOA_WORKERS/)
     }
   }
+})
+
+test('unit is the default and never opens a browser or loads other suites', t => {
+  const dir = mkdtempSync(join(process.cwd(), 'dist', 'suites-'))
+  t.after(() => rmSync(dir, {recursive:true, force:true}))
+  writeFileSync(join(dir,'sum.ts'), sum)
+  writeFileSync(join(dir,'browser.tsx'), component)
+  writeFileSync(join(dir,'api.ts'), 'throw Error("integration loaded")\n' +
+    sum.replace(' * Tests:', ' * Suite: integration\n * Tests:'))
+  const report = run('test',dir)
+  assert.equal(report.suite,'unit')
+  assert.deepEqual(report.functions.map(f => f.suite), ['unit'])
+  assert.deepEqual(report.availableSuites.sort(), ['e2e','integration','unit'])
+  assert.equal(report.coverage,undefined)
+  const api = run('test',dir,undefined,1,'--integration')
+  assert.deepEqual(api.functions.map(f => f.suite), ['integration'])
+  assert.match(api.issues[0].message,/integration loaded/)
+  assert.match(run('test',dir,undefined,1,'--unit','--e2e').issues[0].message,/only one/)
+  assert.match(run('test',join(dir,'sum.ts'),undefined,1,'--e2e').issues[0].message,/no @nooa cases/)
+  run('scan','-',sum.replace(' * Tests:', ' * Suite: e2e\n * Tests:'),1)
+  run('scan','-',component.replace(' * Tests:', ' * Suite: unit\n * Tests:'),1)
+})
+
+test('coverage counts untouched files, reports missed lines and excludes TLC samples', t => {
+  const dir = mkdtempSync(join(process.cwd(), 'dist', 'metrics-'))
+  t.after(() => rmSync(dir, {recursive:true, force:true}))
+  const file = join(dir,'sum.ts')
+  writeFileSync(file,sum.replace('=> a + b', '=> {\n  if (a === 2) return b + 2\n  return a + b\n}'))
+  writeFileSync(join(dir,'never.ts'),'throw Error("do not import")\n')
+  writeFileSync(join(dir,'types.d.ts'),'declare const foo: string')
+  const {coverage} = run('test',dir,undefined,0,'--coverage')
+  assert.equal(coverage.files.length,2)
+  const untouched = coverage.files.find(f => f.file.endsWith('never.ts'))
+  assert.deepEqual(untouched.missed,[1])
+  assert.equal(untouched.lines.percent,0)
+  assert.equal(untouched.functions.percent,null)
+  assert.ok(coverage.branches.percent < 100)
+  assert.equal(coverage.lines.total,coverage.files.reduce((n,f) => n+f.lines.total,0))
+  if (process.env.TEST_TLC) {
+    const verified = run('verify',dir,undefined,0,'--coverage')
+    assert.equal(verified.functions[0].model.samples,49)
+    assert.deepEqual(verified.coverage,coverage)
+  }
+})
+
+test('browser coverage includes TSX handlers, reports failures and resets between suites', t => {
+  const dir = mkdtempSync(join(process.cwd(), 'dist', 'cov-browser-'))
+  t.after(() => rmSync(dir, {recursive:true, force:true}))
+  const file = join(dir,'Greeting.tsx')
+  writeFileSync(file,component)
+  const first = run('test',file,undefined,0,'--e2e','--coverage')
+  assert.equal(first.functions[0].suite, 'e2e')
+  assert.ok(first.coverage.files[0].missed.includes(13))
+  assert.ok(first.coverage.functions.percent < 100)
+  writeFileSync(file,component.replace('render().expectVisible("Hello (world)")',
+    'click("Hello (world)").reload().expectDisabled("Hello (world)")'))
+  const second = run('test',file,undefined,1,'--coverage','--e2e')
+  assert.equal(second.functions[0].cases[0].status,'failed')
+  assert.equal(second.coverage.functions.percent,100)
+  assert.ok(!second.coverage.files[0].missed.includes(13))
 })

@@ -7,7 +7,7 @@ import {isDeepStrictEqual} from 'node:util'
 
 async function load(file) {
   const url = pathToFileURL(file)
-  if (!file.endsWith('.tsx')) return import(url.href)
+  if (meter || !file.endsWith('.tsx')) return import(url.href)
   // Resolve the optional TSX loader from the app, even in a standalone editor.
   const entry = createRequire(url).resolve('tsx/esm/api')
   const {tsImport} = await import(pathToFileURL(entry).href)
@@ -16,7 +16,17 @@ async function load(file) {
 
 // Monotonic host clock, unaffected by a scenario advancing browser time.
 const elapsed = start => Math.round((performance.now() - start) * 1000) / 1000
-const functions = JSON.parse(readFileSync(0, 'utf8'))
+const {functions, files} = JSON.parse(readFileSync(0, 'utf8'))
+let meter
+if (files?.length) {
+  try {
+    meter = instrument(files)
+  } catch (error) {
+    writeFileSync(3, JSON.stringify({error:error.message}))
+    process.exit(0)
+  }
+}
+const checks = []
 const results = []
 for (const item of functions) {
   const {file, name, cases, model} = item
@@ -44,7 +54,19 @@ for (const item of functions) {
       }
       result.cases.at(-1).durationMs = elapsed(caseStart)
     }
-    if (model?.states) {
+    if (model) checks.push({fn, model, result})
+  } catch (err) {
+    result.error = String(err)
+  } finally {
+    result.durationMs = elapsed(start)
+  }
+}
+// Model exploration must not count towards coverage of the written cases.
+const coverage = meter?.finish()
+for (const {fn, model, result} of checks) {
+  const start = performance.now()
+  try {
+    if (model.states) {
       for (const [i, state] of model.states.entries()) {
         for (const [j, event] of model.events.entries()) {
           const next = model.states.indexOf(await fn(state, event))
@@ -52,7 +74,7 @@ for (const item of functions) {
           result.samples.push([i, j, next])
         }
       }
-    } else if (model) {
+    } else {
       for (let a = model.min; a <= model.max; a++) {
         for (let b = model.min; b <= model.max; b++) {
           const value = await fn(a,b)
@@ -65,7 +87,7 @@ for (const item of functions) {
   } catch (err) {
     result.error = String(err)
   } finally {
-    result.durationMs = elapsed(start)
+    result.durationMs += elapsed(start)
   }
 }
-writeFileSync(3, JSON.stringify(results))
+writeFileSync(3, JSON.stringify({results, coverage}))

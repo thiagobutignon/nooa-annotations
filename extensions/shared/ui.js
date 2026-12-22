@@ -182,6 +182,35 @@ function functionCases(box, f) {
   box.append(caseGraph(f, Array.from(body.rows)), cases)
 }
 
+const suiteNames = {unit:'Unitários', integration:'Integração', e2e:'E2E · Chromium'}
+const metricNames = {lines:'Linhas', branches:'Ramos', functions:'Funções', statements:'Instruções'}
+
+function percent(value) {
+  return Number.isFinite(value?.percent) ? String(value.percent).replace('.', ',') + '%' : '—'
+}
+
+function coveragePanel(coverage) {
+  const box = el('section', 'metrics')
+  box.append(el('strong', '', 'Cobertura de código · Istanbul'))
+  const grid = el('div', 'metric-grid')
+  for (const [key, name] of Object.entries(metricNames)) {
+    const stat = coverage[key]
+    const block = el('div')
+    block.append(el('span', 'label', name), el('strong', '', percent(stat)), el('small', '', stat.covered + '/' + stat.total))
+    grid.append(block)
+  }
+  box.append(grid)
+  for (const file of coverage.files) {
+    const details = el('details')
+    const head = el('summary', '', file.file + ' · ' + percent(file.lines) + ' das linhas')
+    const counts = Object.entries(metricNames).map(([key, name]) => name + ' ' + file[key].covered + '/' + file[key].total)
+    details.append(head, el('div', '', counts.join(' · ')))
+    if (file.missed.length) details.append(el('code', '', 'Sem execução · L' + file.missed.join(', L')))
+    box.append(details)
+  }
+  return box
+}
+
 function card(f) {
   const box = el('article')
   const top = el('div', 'row')
@@ -189,6 +218,7 @@ function card(f) {
   const loc = el('span', 'path', (file ? file + ' · ' : '') + 'L' + f.line)
   loc.title = f.file
   top.append(loc)
+  if (f.suite) top.append(el('span', 'pill', suiteNames[f.suite]))
   if (Number.isFinite(f.durationMs)) top.append(el('span','pill elapsed', duration(f.durationMs)))
   if (f.change) top.append(el('b', 'pill ' + f.change, f.change === 'before' ? 'Antes' : 'Depois'))
   box.append(top, el('h2', '', f.name), el('code', 'sig', f.signature), el('p', '', f.description))
@@ -260,15 +290,36 @@ function render(report, subtitle) {
   const summary = el('div', 'summary', message)
   if (ran && Number.isFinite(report.durationMs)) summary.prepend(el('strong','elapsed', 'Total ' + duration(report.durationMs) + ' · '))
   root.append(summary)
-  if (report.trusted && typeof acquireVsCodeApi === 'function' && items.length) {
+  if (ran) {
+    const groups = el('div', 'suite-results')
+    for (const [key,name] of Object.entries(suiteNames)) {
+      const cases = items.filter(f => f.suite === key).flatMap(f => f.cases)
+      if (!cases.length) continue
+      const hits = cases.filter(c => c.status === 'passed').length
+      groups.append(el('span', 'pill', name + ' · ' + hits + '/' + cases.length))
+    }
+    root.append(groups)
+    if (report.coverage) root.append(coveragePanel(report.coverage))
+  }
+  if (report.trusted && typeof acquireVsCodeApi === 'function' && (items.length || report.availableSuites?.length)) {
     const editor = acquireVsCodeApi()
     const actions = el('div', 'actions')
-    for (const action of models.length || items.some(f => f.policy) ? ['test', 'verify'] : ['test']) {
-      const button = el('button', action, action === 'test' ? '▶ Executar casos' : 'Verificar com TLC')
+    const available = new Set(report.availableSuites ?? items.map(f => f.suite))
+    const options = Object.entries(suiteNames).filter(([key]) => available.has(key))
+    if (options.length > 1) options.push(['all', 'Todos'])
+    if (report.canVerify || models.length || items.some(f => f.policy)) options.push(['verify','Todos + TLC'])
+    const toggle = el('label', 'measure')
+    const input = el('input')
+    input.type = 'checkbox'
+    input.checked = !!report.coverage
+    toggle.append(input, ' Medir cobertura')
+    for (const [action,name] of options) {
+      const button = el('button', action, '▶ ' + name)
       button.title = 'Executar no arquivo salvo'
-      button.addEventListener('click', () => editor.postMessage(action))
+      button.addEventListener('click', () => editor.postMessage({action, coverage:input.checked}))
       actions.append(button)
     }
+    actions.append(toggle)
     const live = el('span', 'elapsed')
     live.setAttribute('role', 'status')
     window.addEventListener('message', ({data}) => {

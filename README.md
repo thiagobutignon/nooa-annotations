@@ -30,15 +30,34 @@ Com Node.js 24, rode `npm ci --ignore-scripts` e `npm run login`. Abra [a tela l
 | [policy.ts](examples/login/policy.ts) | Oito casos e a regra `TLC: login` que compara 5 estados × 4 eventos com o modelo |
 | [scenarios.ts](examples/login/scenarios.ts) | Oito cenários das rotas Hono, com credenciais aleatórias e relógio controlado |
 
-Para executar os testes, siga o [primeiro uso](#primeiro-uso). Você pode deixar a demonstração fechada. Em um workspace confiável, abra `Login.tsx` no VS Code e clique em **▶ Executar casos do arquivo**. O primeiro cenário com erro fica selecionado no gráfico. Clique nos números para inspecionar os outros. **Verificar com TLC** inclui os casos e a política vinculada.
+### Suítes e cobertura
+
+Em um workspace confiável, abra `Login.tsx` no VS Code. Clique em **▶ Unitários** sobre `loginView` ou **▶ E2E** sobre `Login`. No painel, marque **Medir cobertura** e escolha a suíte. O comando **NOOA: Medir cobertura de todos os casos do arquivo** executa todas as suítes daquele arquivo. Para incluir a API e a política no mesmo relatório, passe a pasta à CLI.
+
+| Comando | Casos em `examples/login` | Execução |
+| --- | ---: | --- |
+| `./dist/nooa test examples/login` | 12 | Unitários em Node, sem abrir o Chromium |
+| `./dist/nooa test --integration examples/login` | 8 | Rotas da API Hono em memória |
+| `./dist/nooa test --e2e examples/login` | 26 | React no Chromium com API local isolada e simulações de falhas |
+| `./dist/nooa test --all examples/login` | 46 | Todas as suítes |
+| `./dist/nooa verify examples/login` | 46 | Todas as suítes e 20 transições de `loginStep` no TLC |
+
+A partir da versão 0.6, `test` usa `--unit` por padrão. Use `--all` para manter o comportamento anterior. Cada `Function` pertence à suíte unitária, salvo quando declara `Suite: integration`, como em [scenarios.ts](examples/login/scenarios.ts). Cada `Component` pertence à suíte E2E. A seleção ocorre antes de importar os módulos. Uma suíte vazia gera erro. `verify` aceita os mesmos filtros e segue `Policy` ao executar todas as suítes.
 
 ```sh
-./dist/nooa test examples/login/Login.tsx
-./dist/nooa verify examples/login
-./dist/nooa verify --json --graph examples/login > dist/login-report.json
+./dist/nooa test --unit --coverage examples/login
+./dist/nooa test --all --coverage --json --graph examples/login > dist/login-coverage.json
 ```
 
-O primeiro comando executa 30 casos. O segundo inclui a API e a política, totalizando 46 casos, além das 20 transições do TLC. O modelo se limita a `loginStep`. Para exercitar também o servidor da demonstração e os arquivos de produção, rode `npm run login` e, em outro terminal, `node scripts/login.mjs`.
+Com `--coverage`, o Istanbul instrumenta os arquivos `.ts` e `.tsx` selecionados antes da compilação. O projeto precisa de `istanbul-lib-instrument`, `istanbul-lib-coverage`, `esbuild` e Node.js 24. A leitura de um diretório inclui arquivos sem anotações, inclusive os auxiliares de teste, e contabiliza arquivos nunca carregados com zero execuções. Declarações `.d.ts`, dependências e pastas de saída são ignoradas. Ao selecionar apenas um arquivo, a cobertura fica restrita a ele.
+
+O JSON retorna `coverage.lines`, `coverage.functions`, `coverage.branches` e `coverage.statements` com `covered`, `total` e `percent`. Uma métrica sem itens tem porcentagem nula. Abra cada arquivo no painel para ver as linhas ausentes (`coverage.files[].missed`). A coleta inclui casos com falha e termina antes das amostras extras do TLC. O percentual mede código exercitado e a contagem de aprovações mede as expectativas satisfeitas.
+
+Os cenários E2E montam o componente com uma fixture, sem iniciar a demonstração. O teste adicional do aplicativo compilado usa `npm run login` e, em outro terminal, `node scripts/login.mjs`. Esse teste externo não entra no relatório das anotações.
+
+Na CI, as etapas de unidade, integração e E2E geram relatórios separados. O resumo combinado usa a união dos contadores, sem somar porcentagens. No Chrome, use **Abrir relatório** com `nooa-unit.json`, `nooa-integration.json`, `nooa-e2e.json` ou `nooa-report.json` extraído do artefato da execução. O resumo do GitHub Actions mede também a cobertura de instruções da CLI Go com `go build -cover` e os contadores gerados ao executar o binário.
+
+Após `npm ci --ignore-scripts`, use `npm run test:unit`, `npm run test:integration`, `npm run test:e2e` ou `npm run test:coverage` para os exemplos. `npm test` continua validando a ferramenta completa, incluindo a integração com o navegador.
 
 ### Tempo de execução
 
@@ -49,14 +68,14 @@ A CLI escreve tempos em cada caso e no fim de `test` e `verify`. No JSON, `durat
 Os cenários de cada componente usam até quatro contextos simultâneos por padrão, limitados pela disponibilidade de CPUs e pelo número de cenários. O relatório conserva a ordem das anotações. Como os tempos se sobrepõem, somar os casos pode exceder o total. O navegador é compartilhado dentro do componente. Cada cenário recebe seu próprio contexto, porta, relógio e fixture. Evite estado global na fixture. As funções comuns continuam sequenciais.
 
 ```sh
-NOOA_WORKERS=1 ./dist/nooa test examples/login/Login.tsx
-NOOA_WORKERS=4 ./dist/nooa test examples/login/Login.tsx
+NOOA_WORKERS=1 ./dist/nooa test --e2e examples/login/Login.tsx
+NOOA_WORKERS=4 ./dist/nooa test --e2e examples/login/Login.tsx
 ./dist/nooa verify --json --graph examples > dist/nooa-report.json
 ```
 
 `NOOA_WORKERS` aceita de 1 a 16. Compare as execuções na mesma máquina com os mesmos casos e resultados. Uma expectativa de tela ausente pode esperar até quatro segundos. O teste de 1.000 somas em `scripts/cli.test.mjs` mede um lote aritmético com inicialização da CLI e leitura do JSON. Cenários com Chromium, sessões HTTP e TLC têm custos próprios.
 
-O resumo do GitHub Actions lista as durações por contrato e os cinco casos mais demorados. A etapa de integração lê o relatório produzido por `verify` na mesma execução da CI. Instalação, compilação e testes da ferramenta também contam no tempo total do job.
+O resumo do GitHub Actions lista as durações por contrato e os cinco casos mais demorados. Os testes da ferramenta reutilizam os relatórios das suítes na mesma execução da CI. Instalação, compilação e testes da ferramenta também contam no tempo total do job.
 
 ### Cenários no próprio componente
 
@@ -98,7 +117,7 @@ Cada linha de `Tests` define um cenário isolado com até 32 passos e uma expect
 
 Para testar uma API, use `Fixture: ./fixture.ts`. A [fixture do login](examples/login/fixture.ts) exporta o caminho opcional `style` e `setup(origin)`, que devolve os métodos opcionais `handle(req, res)`, `ready(page)`, `advance(ms)` e `submit(page, perfil)`. Este último prepara dados efêmeros sem colocar senhas ou tokens nos comentários. `Policy: ./policy.ts` associa uma função com regra TLC ao comando `verify`.
 
-O campo `coverage` mostra quantas linhas do TSX receberam ao menos uma execução em posições mapeadas do V8 e lista as linhas ausentes em `missed`. Uma linha pode conter vários caminhos. Mesmo com todas as linhas exercitadas, uma asserção pode falhar. A cobertura não inclui o servidor nem mede cobertura de ramos. A CLI cobre estes cenários sem precisar de Jest. Mantenha os testes existentes de outros comportamentos até demonstrar cobertura equivalente.
+Sem `--coverage`, o campo `functions[].coverage` de cada componente mostra quantas linhas do TSX receberam ao menos uma execução em posições mapeadas do V8 e lista as linhas ausentes em `missed`. Uma linha pode conter vários caminhos. Mesmo com todas as linhas exercitadas, uma asserção pode falhar. Essa medição rápida do V8 usa posições do mapa de código do navegador. A medição do Istanbul usa as instruções do TypeScript original, com outra contagem de linhas. A CLI cobre estes cenários sem precisar de Jest. Mantenha os testes existentes de outros comportamentos até demonstrar cobertura equivalente.
 
 O servidor escuta apenas em loopback. Contas, bloqueios e sessões ficam em memória e são descartados ao reiniciar. A senha é processada com [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) e sal aleatório. A sessão usa um identificador opaco em [cookie HttpOnly e SameSite Strict](https://hono.dev/docs/helpers/cookie), por HTTP local. O exemplo é para desenvolvimento, com dados fictícios. Mantenha senhas e tokens fora dos comentários, que aparecem na CLI e nos diffs.
 
@@ -108,7 +127,7 @@ O Go monta o grafo a partir dos casos. No VS Code, clique em **NOOA · Ver gráf
 
 <img src="docs/sum.png" alt="Gráfico da função sum com a entrada -3, 3 selecionada e saída esperada 0" width="420">
 
-O número no nó TLC indica quantos pares o domínio contém. Em um projeto confiável, use os botões **Executar casos** e **Verificar com TLC** no painel do VS Code. O resultado da verificação aparece no resumo e abaixo da tabela. Uma divergência no modelo gera `model.status = "failed"`. Se faltar o JAR ou o TLC não conseguir concluir, o estado é `"error"` e os resultados dos casos continuam visíveis. No Chrome a leitura do diff é estática.
+O número no nó TLC indica quantos pares o domínio contém. Em um projeto confiável, use os botões **Unitários** e **Todos + TLC** no painel do VS Code. O resultado da verificação aparece no resumo e abaixo da tabela. Uma divergência no modelo gera `model.status = "failed"`. Se faltar o JAR ou o TLC não conseguir concluir, o estado é `"error"` e os resultados dos casos continuam visíveis. No Chrome a leitura do diff é estática.
 
 ## Primeiro uso
 
@@ -149,7 +168,7 @@ git diff -U30 | ./dist/nooa diff --json -
 | `scan` | Lê os arquivos `.ts`, `.tsx` ou a entrada padrão com `-`. Confere campos, argumentos e exportação |
 | `diff` | Lê um diff unificado pela entrada padrão e separa os lados `before` e `after` |
 | `diagram` | Emite um grafo Mermaid das funções, casos, origens e modelos |
-| `test` | Executa funções em Node e componentes React no Chromium |
+| `test` | Executa unitários por padrão. Aceita `--integration`, `--e2e`, `--all` e `--coverage` |
 | `verify` | Executa os casos e compara as funções com modelo ao operador TLA+ |
 
 Para economizar tokens, o JSON padrão omite o grafo. Adicione `--graph` a `scan --json`, `diff --json`, `test --json` ou `verify --json` para receber `graph.inputs`, `graph.outputs` e `graph.routes`. A posição de cada entrada segue a ordem dos casos e sua rota aponta para o índice da saída esperada, a partir de zero.
@@ -203,7 +222,7 @@ Para as regras aritméticas, o modelo aceita duas entradas `int`, resultado inte
 
 Instale o arquivo `.vsix` da [versão publicada](https://github.com/thiagobutignon/nooa-annotations/releases/latest) em **Extensions → Install from VSIX**. Para gerar o pacote na arquitetura local, rode `make package`. O VSIX inclui o binário Go.
 
-Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA · Ver gráfico** para ver o contrato ou em **Executar casos do arquivo**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR em `.tools/tla2tools.jar`. A CLI procura as ferramentas na pasta de execução e na raiz do repositório do arquivo, inclusive ao abrir um `.ts` avulso. O caminho explícito em `TLA2TOOLS_JAR` tem prioridade.
+Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA · Ver gráfico** para ver o contrato ou em **Unitários**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR em `.tools/tla2tools.jar`. A CLI procura as ferramentas na pasta de execução e na raiz do repositório do arquivo, inclusive ao abrir um `.ts` avulso. O caminho explícito em `TLA2TOOLS_JAR` tem prioridade.
 
 ### Chrome e GitHub
 

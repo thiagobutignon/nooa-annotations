@@ -4,6 +4,7 @@ import { createAuth } from './api.ts'
 /**
  * @nooa
  * Function: loginFlow(scenario: string): int
+ * Suite: integration
  * Description: Exercita as rotas HTTP com credenciais efêmeras e devolve apenas o status da resposta final.
  * Tests:
  *   case("anonymous").expect(401)

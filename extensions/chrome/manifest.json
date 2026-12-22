@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NOOA · GitHub PR review",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "minimum_chrome_version": "116",
   "description": "Compare anotações TypeScript de um pull request no painel lateral do GitHub.",
   "permissions": ["sidePanel"],

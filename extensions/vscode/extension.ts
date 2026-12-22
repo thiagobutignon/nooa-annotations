@@ -2,9 +2,12 @@ import * as vscode from 'vscode'
 import { execFile } from 'node:child_process'
 import { dirname } from 'node:path'
 
-type Action = 'scan' | 'test' | 'verify'
+const suites = {unit:'Unitários', integration:'Integração', e2e:'E2E', all:'Todos'}
+type Suite = keyof typeof suites
+type Action = 'scan' | 'verify' | Suite
+const actions = new Set<Action>(['unit', 'integration', 'e2e', 'all', 'verify'])
 interface Report {
-  functions: { line: number, origin: string, cases: unknown[], model?: object, policy?: string, component?: boolean }[]
+  functions: { suite: Suite, line: number, origin: string, cases: unknown[], model?: object, policy?: string, component?: boolean }[]
   issues: { file: string, line: number, message: string }[]
 }
 
@@ -13,10 +16,11 @@ export function activate(context: vscode.ExtensionContext) {
   const exe = context.asAbsolutePath('bin/nooa')
   const assets = vscode.Uri.joinPath(context.extensionUri, 'ui')
 
-  function run(doc: vscode.TextDocument, action: Action, token?: vscode.CancellationToken) {
+  function run(doc: vscode.TextDocument, action: Action, token?: vscode.CancellationToken, coverage = false) {
     const dir = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath ?? dirname(doc.fileName)
     return new Promise<Report>((resolve, reject) => {
-      const args = [action, '--json', ...(token ? [] : ['--graph']), action === 'scan' ? '-' : doc.fileName]
+      const command = action === 'scan' || action === 'verify' ? [action] : ['test', '--' + action]
+      const args = [...command, ...(coverage ? ['--coverage'] : []), '--json', ...(token ? [] : ['--graph']), action === 'scan' ? '-' : doc.fileName]
       const child = execFile(exe, args, { cwd: dir, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
         cancel?.dispose()
         if (token?.isCancellationRequested) return resolve({functions: [], issues: []})
@@ -59,10 +63,10 @@ export function activate(context: vscode.ExtensionContext) {
         const lenses = [new vscode.CodeLens(range, { title, command: 'nooa.show', arguments: [doc.uri, f.line] })]
         if (vscode.workspace.isTrusted) {
           lenses.push(new vscode.CodeLens(range, {
-            title: '▶ Executar casos do arquivo', command: 'nooa.test', arguments: [doc.uri]
+            title: '▶ ' + suites[f.suite], command: 'nooa.' + f.suite, arguments: [doc.uri]
           }))
           if (f.model || f.policy) lenses.push(new vscode.CodeLens(range, {
-            title: '▶ Verificar com TLC', command: 'nooa.verify', arguments: [doc.uri]
+            title: '▶ Todos + TLC', command: 'nooa.verify', arguments: [doc.uri]
           }))
         }
         return lenses
@@ -70,7 +74,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
   })
 
-  async function show(action: Action, uri?: vscode.Uri, line?: number, current?: vscode.WebviewPanel) {
+  async function show(action: Action, uri?: vscode.Uri, line?: number, current?: vscode.WebviewPanel, coverage = false) {
     try {
       const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document
       if (!doc || doc.uri.scheme !== 'file' || !/\.tsx?$/.test(doc.fileName)) throw Error('Abra um arquivo .ts ou .tsx.')
@@ -93,7 +97,7 @@ export function activate(context: vscode.ExtensionContext) {
           tick()
           const clock = setInterval(tick, 250)
           try {
-            return await run(doc, action)
+            return await run(doc, action, undefined, coverage)
           } finally {
             clearInterval(clock)
             disposed?.dispose()
@@ -108,12 +112,12 @@ export function activate(context: vscode.ExtensionContext) {
       const web = panel.webview
       if (!current) {
         let running = false
-        // Only allow the two explicit actions on this panel's original document.
+        // Only allow explicit test actions on this panel's original document.
         web.onDidReceiveMessage(async message => {
-          if (running || (message !== 'test' && message !== 'verify')) return
+          if (running || !actions.has(message?.action) || typeof message.coverage !== 'boolean') return
           running = true
           try {
-            await show(message, doc.uri, line, panel)
+            await show(message.action, doc.uri, line, panel, message.coverage)
           } finally {
             running = false
           }
@@ -134,6 +138,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(diagnostics, provider,
     vscode.workspace.onDidCloseTextDocument(doc => diagnostics.delete(doc.uri)),
     vscode.commands.registerCommand('nooa.show', (uri, line) => show('scan', uri, line)),
-    vscode.commands.registerCommand('nooa.test', uri => show('test', uri)),
-    vscode.commands.registerCommand('nooa.verify', uri => show('verify', uri)))
+    vscode.commands.registerCommand('nooa.test', uri => show('unit', uri)),
+    vscode.commands.registerCommand('nooa.coverage', uri => show('all', uri, undefined, undefined, true)),
+    ...Array.from(actions, action => vscode.commands.registerCommand('nooa.' + action, uri => show(action, uri))))
 }

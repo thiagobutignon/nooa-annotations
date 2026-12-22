@@ -26,6 +26,7 @@ func (r *Report) Problem(file string, line int, msg string) {
 }
 
 type Function struct {
+	Suite         string    `json:"suite"`
 	Workers       int       `json:"workers,omitempty"`
 	SetupMS       *float64  `json:"setupMs,omitempty"`
 	DurationMS    *float64  `json:"durationMs,omitempty"`
@@ -196,7 +197,7 @@ func parse(f *Function, body, after string, partial bool) error {
 			if v == "" {
 				return fmt.Errorf("empty TLC rule")
 			}
-		case "Component", "Fixture", "Policy", "Function", "Description", "Origin", "Alternatives", "Reason", "Source":
+		case "Suite", "Component", "Fixture", "Policy", "Function", "Description", "Origin", "Alternatives", "Reason", "Source":
 		default:
 			return fmt.Errorf("unknown field %q", key)
 		}
@@ -221,9 +222,21 @@ func parse(f *Function, body, after string, partial bool) error {
 			return fmt.Errorf("expected an HTTPS Source for the library")
 		}
 	}
+	suite, specified := fields["Suite"]
 	if _, ok := fields["Component"]; ok {
+		if specified && suite != "e2e" {
+			return fmt.Errorf("Component requires Suite: e2e")
+		}
+		f.Suite = "e2e"
 		return parseComponent(f, fields, tests, lines, after, partial)
 	}
+	if !specified {
+		suite = "unit"
+	}
+	if suite != "unit" && suite != "integration" {
+		return fmt.Errorf("Function requires Suite: unit or integration")
+	}
+	f.Suite = suite
 	if f.Signature == "" {
 		return fmt.Errorf("missing Function or Component")
 	}

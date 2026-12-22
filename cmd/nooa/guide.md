@@ -42,7 +42,7 @@ Fixture: ./fixture.ts provides setup(origin) for API and submit(profile)
 actions. Policy: ./policy.ts includes an independent TLC contract in verify.
 See examples/login/Login.tsx for network mocks, request counts, virtual time,
 accessibility and ARIA snapshots. Components require the app's dev dependencies
-and Chromium. Run nooa test --json --graph on trusted files to inspect steps,
+and Chromium. Run nooa test --e2e --json --graph on trusted files to inspect steps,
 failedStep (one-based), line, and V8 coverage.missed. A mapped line hit does
 not imply full branch coverage. Preserve tests for unsupported behavior.
 
@@ -50,3 +50,10 @@ Read durationMs on test/verify reports, contracts, cases and TLC models.
 Rank cases by elapsed time, never sum parallel scenario durations to estimate
 wall time. A component exposes workers and setupMs. Use NOOA_WORKERS=1 to
 investigate cross-scenario interference in shared project dependencies.
+
+The default test suite is unit. Mark API scenarios with Suite: integration.
+Component contracts use e2e. Select --unit, --integration, --e2e or --all.
+verify defaults to --all. Add --coverage to instrument the selected TS/TSX
+files with Istanbul. Pass a directory to include untouched files. Inspect
+coverage.files[].missed and coverage.branches separately from test status.
+Never interpret TLC samples or a passing ratio as code coverage.

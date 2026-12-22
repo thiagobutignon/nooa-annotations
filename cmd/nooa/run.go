@@ -22,6 +22,9 @@ var runner string
 //go:embed component.mjs
 var componentRunner string
 
+//go:embed coverage.mjs
+var coverageRunner string
+
 type outcome struct {
 	DurationMS *float64
 	SetupMS    *float64
@@ -38,7 +41,19 @@ type outcome struct {
 	Error   string
 }
 
-func execute(r *contract.Report, verify bool) error {
+type batchResult struct {
+	Results  []outcome
+	Coverage *coverageReport
+	Error    string
+}
+
+func execute(r *contract.Report, verify bool, files []string) (*coverageReport, error) {
+	var response batchResult
+	err := runBatch(r, verify, files, &response)
+	return response.Coverage, err
+}
+
+func runBatch(r *contract.Report, verify bool, files []string, response *batchResult) error {
 	work, err := os.MkdirTemp("", "nooa-*")
 	if err != nil {
 		return err
@@ -50,7 +65,7 @@ func execute(r *contract.Report, verify bool) error {
 			batch[i].Model = nil
 		}
 	}
-	data, err := json.Marshal(batch)
+	data, err := json.Marshal(map[string]any{"functions": batch, "files": files})
 	if err != nil {
 		return err
 	}
@@ -61,6 +76,9 @@ func execute(r *contract.Report, verify bool) error {
 			limit += time.Duration(max(120, len(f.Cases))) * time.Second
 			program = componentRunner + "\n" + runner
 		}
+	}
+	if len(files) > 0 {
+		program = coverageRunner + "\n" + program
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -80,10 +98,13 @@ func execute(r *contract.Report, verify bool) error {
 	if _, err := output.Seek(0, 0); err != nil {
 		return err
 	}
-	var results []outcome
-	if err := json.NewDecoder(output).Decode(&results); err != nil {
+	if err := json.NewDecoder(output).Decode(response); err != nil {
 		return fmt.Errorf("runner output: %w", err)
 	}
+	if response.Error != "" {
+		return fmt.Errorf("coverage: %s", response.Error)
+	}
+	results := response.Results
 	if len(results) != len(batch) {
 		return fmt.Errorf("incomplete runner output")
 	}

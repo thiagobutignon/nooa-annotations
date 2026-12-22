@@ -90,3 +90,13 @@ td.elapsed { color: var(--muted); text-align: right }
 .actions button:disabled { cursor: wait; opacity: .6 }
 .slowest { padding: 12px 12px 0 }
 .slowest button { color: var(--accent); background: var(--soft); padding: 4px 7px }
+
+.measure { display: flex; gap: 4px; align-items: center; font-size: 13px; cursor: pointer }
+.measure input { accent-color: var(--accent) }
+.suite-results { display: flex; flex-wrap: wrap; gap: 6px }
+.metrics { padding: 14px; margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 13px }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin: 12px 0 }
+.metric-grid div { border-radius: 8px; background: var(--bg); padding: 10px; font-variant-numeric: tabular-nums }
+.metric-grid strong { display: block; font-size: 18px; color: var(--accent) }
+.metric-grid small, .metrics code { color: var(--muted) }
+.metrics details { margin: 7px 0 0 }

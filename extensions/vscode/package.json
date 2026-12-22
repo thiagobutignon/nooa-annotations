@@ -3,7 +3,7 @@
   "displayName": "NOOA Annotations",
   "description": "Visualize contratos, casos, origem e modelos TLA+ em funções TypeScript e componentes React.",
   "publisher": "thiagobutignon",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "engines": { "vscode": "^1.90.0" },
   "repository": { "type": "git", "url": "https://github.com/thiagobutignon/nooa-annotations.git" },
   "main": "./out/extension.js",
@@ -13,7 +13,11 @@
   "contributes": {
     "commands": [
       { "command": "nooa.show", "title": "NOOA: Ver gráfico e anotações" },
-      { "command": "nooa.test", "title": "NOOA: Executar casos do arquivo", "enablement": "isWorkspaceTrusted" },
+      { "command": "nooa.unit", "title": "NOOA: Executar testes unitários", "enablement": "isWorkspaceTrusted" },
+      { "command": "nooa.integration", "title": "NOOA: Executar testes de integração", "enablement": "isWorkspaceTrusted" },
+      { "command": "nooa.e2e", "title": "NOOA: Executar E2E no Chromium", "enablement": "isWorkspaceTrusted" },
+      { "command": "nooa.all", "title": "NOOA: Executar todos os casos do arquivo", "enablement": "isWorkspaceTrusted" },
+      { "command": "nooa.coverage", "title": "NOOA: Medir cobertura de todos os casos do arquivo", "enablement": "isWorkspaceTrusted" },
       { "command": "nooa.verify", "title": "NOOA: Executar casos e TLC do arquivo", "enablement": "isWorkspaceTrusted" }
     ],
     "snippets": [{ "language": "typescript", "path": "./snippet.json" }, { "language": "typescriptreact", "path": "./snippet.json" }, { "language": "typescriptreact", "path": "./react.json" }]

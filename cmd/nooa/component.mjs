@@ -7,7 +7,8 @@ import {availableParallelism} from 'node:os'
 async function bundle(item, req, dir, style) {
   const component = JSON.stringify('./' + basename(item.file))
   const {outputFiles} = await req('esbuild').build({
-    absWorkingDir: dir, write: false, bundle: true, sourcemap: 'external',
+    absWorkingDir: dir, write: false, bundle: true, sourcemap: meter ? false : 'external',
+    plugins: meter ? [meter.plugin] : [],
     outfile: 'nooa.js', loader: {'.woff2': 'dataurl'}, jsx: 'automatic',
     define: {'process.env.NODE_ENV': '"development"'},
     stdin: {resolveDir: dir, loader: 'tsx', contents: `
@@ -119,7 +120,7 @@ async function interact(page, steps, origin, app, req, collect) {
       if (!mounted || op === 'reload') {
         if (mounted) {
           await collect()
-          await page.coverage.startJSCoverage()
+          if (!meter) await page.coverage.startJSCoverage()
           await page.reload()
         }
         else await page.goto(origin)
@@ -211,7 +212,7 @@ async function runComponent(item, result, start) {
   const fixture = item.fixture ? await load(join(dir, item.fixture)) : null
   if (fixture && typeof fixture.setup !== 'function') throw Error('Fixture must export setup(origin)')
   const assets = await bundle(item, req, dir, fixture?.style)
-  const coverage = lineCoverage(req, file, assets)
+  const coverage = meter ? null : lineCoverage(req, file, assets)
   const browser = await chromium.launch({executablePath:process.env.CHROME_BIN}).catch(() => {
     throw Error('Chromium indisponível. Execute npx playwright-core install chromium --only-shell ou configure CHROME_BIN.')
   })
@@ -226,8 +227,8 @@ async function runComponent(item, result, start) {
     let server, outcome
     try {
       server = await serveComponent(assets, fixture?.setup)
-      const collect = async () => coverage.add(await page.coverage.stopJSCoverage(), server.origin + '/nooa.js')
-      await page.coverage.startJSCoverage()
+      const collect = async () => meter ? meter.collect(page) : coverage.add(await page.coverage.stopJSCoverage(), server.origin + '/nooa.js')
+      if (!meter) await page.coverage.startJSCoverage()
       outcome = await interact(page, steps, server.origin, server.app, req, collect)
       await collect()
     } catch {
@@ -247,7 +248,7 @@ async function runComponent(item, result, start) {
   try {
     await Promise.all(Array.from({length: result.workers}, worker))
     result.cases = cases
-    result.coverage = coverage.report()
+    if (coverage) result.coverage = coverage.report()
   } finally {
     await browser.close()
   }

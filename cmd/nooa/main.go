@@ -8,13 +8,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/thiagobutignon/nooa-annotations/internal/contract"
 )
 
-const usage = `nooa scan|test|verify|diagram [--json] <file.ts|file.tsx|directory>...
+const usage = `nooa scan|diagram [--json] <file.ts|file.tsx|directory>...
+nooa test|verify [--unit|--integration|--e2e|--all] [--coverage] [--json] <paths>...
+test defaults to unit. verify defaults to all suites and checks TLC models.
 nooa scan|diff [--json] -     read TypeScript or unified diff on stdin
 nooa search [--json] <terms>  query the public npm registry
 nooa scan --json --graph      include graph data in a report
@@ -27,7 +30,8 @@ NOOA_WORKERS=1..16 limits simultaneous browser scenarios (default up to 4).`
 //go:embed guide.md
 var guide string
 
-func read(r *contract.Report, paths []string, verify bool) {
+func read(r *contract.Report, paths []string, verify bool) []string {
+	var sources []string
 	seen := map[string]bool{}
 	var policies []string
 	for i := 0; i < len(paths); i++ {
@@ -62,6 +66,7 @@ func read(r *contract.Report, paths []string, verify bool) {
 				return nil
 			}
 			seen[abs] = true
+			sources = append(sources, path)
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
@@ -97,6 +102,7 @@ func read(r *contract.Report, paths []string, verify bool) {
 			r.Problem(path, 1, "Policy requires a TLC annotation")
 		}
 	}
+	return sources
 }
 
 func elapsedMS(start time.Time) *float64 {
@@ -123,10 +129,21 @@ func run(args []string) int {
 	start := time.Now()
 	cmd := args[0]
 	var paths []string
-	machine, graphs := false, false
+	machine, graphs, coverage := false, false, false
+	var suite string
+	var metrics *coverageReport
+	var flagError string
+	execution := cmd == "test" || cmd == "verify"
 	for _, s := range args[1:] {
 		if s == "--json" {
 			machine = true
+		} else if execution && s == "--coverage" {
+			coverage = true
+		} else if execution && (s == "--unit" || s == "--integration" || s == "--e2e" || s == "--all") {
+			if suite != "" {
+				flagError = "select only one suite"
+			}
+			suite = s[2:]
 		} else if s == "--graph" {
 			graphs = true
 		} else {
@@ -135,6 +152,17 @@ func run(args []string) int {
 	}
 	enc := json.NewEncoder(os.Stdout)
 	r := contract.Report{Functions: []contract.Function{}, Issues: []contract.Issue{}}
+	if flagError != "" {
+		r.Problem("-", 1, flagError)
+	}
+	var files, available []string
+	var canVerify bool
+	if execution && suite == "" {
+		suite = "unit"
+		if cmd == "verify" {
+			suite = "all"
+		}
+	}
 	switch cmd {
 	case "search":
 		return search(paths, machine)
@@ -163,13 +191,29 @@ func run(args []string) int {
 			}
 		}
 		if len(r.Issues) == 0 {
-			read(&r, paths, cmd == "verify")
+			sources := read(&r, paths, cmd == "verify" && suite == "all")
+			for _, f := range r.Functions {
+				if !slices.Contains(available, f.Suite) {
+					available = append(available, f.Suite)
+				}
+				canVerify = canVerify || f.Model != nil || f.Policy != ""
+			}
+			if coverage {
+				files = sources
+			}
+			if execution && suite != "all" {
+				r.Functions = slices.DeleteFunc(r.Functions, func(f contract.Function) bool { return f.Suite != suite })
+			}
 		}
-		if (cmd == "test" || cmd == "verify") && len(r.Issues) == 0 {
+		if execution && len(r.Issues) == 0 {
 			if len(r.Functions) == 0 {
-				r.Problem("-", 1, "no @nooa functions found")
-			} else if err := execute(&r, cmd == "verify"); err != nil {
-				r.Problem("-", 1, err.Error())
+				r.Problem("-", 1, "no @nooa cases found for suite "+suite)
+			} else {
+				var err error
+				metrics, err = execute(&r, cmd == "verify", files)
+				if err != nil {
+					r.Problem("-", 1, err.Error())
+				}
 			}
 		}
 	default:
@@ -187,17 +231,21 @@ func run(args []string) int {
 		}
 	}
 	var duration *float64
-	if cmd == "test" || cmd == "verify" {
+	if execution {
 		duration = elapsedMS(start)
 	}
 	if machine {
 		out := struct {
 			contract.Report
-			DurationMS *float64 `json:"durationMs,omitempty"`
-			Command    string   `json:"command"`
-			OK         bool     `json:"ok"`
-			Diagram    string   `json:"diagram,omitempty"`
-		}{Report: r, DurationMS: duration, Command: cmd, OK: len(r.Issues) == 0}
+			Available  []string        `json:"availableSuites,omitempty"`
+			CanVerify  bool            `json:"canVerify,omitempty"`
+			Suite      string          `json:"suite,omitempty"`
+			Coverage   *coverageReport `json:"coverage,omitempty"`
+			DurationMS *float64        `json:"durationMs,omitempty"`
+			Command    string          `json:"command"`
+			OK         bool            `json:"ok"`
+			Diagram    string          `json:"diagram,omitempty"`
+		}{Report: r, Available: available, CanVerify: canVerify, Suite: suite, Coverage: metrics, DurationMS: duration, Command: cmd, OK: len(r.Issues) == 0}
 		if cmd == "diagram" {
 			out.Diagram = r.Mermaid()
 		}
@@ -209,7 +257,7 @@ func run(args []string) int {
 			fmt.Print(r.Mermaid())
 		} else {
 			for _, f := range r.Functions {
-				fmt.Printf("%s:%d %s %s · %s · %d cases%s\n", f.File, f.Line, f.Change, f.Signature, f.Origin, len(f.Cases), timing(f.DurationMS))
+				fmt.Printf("[%s] %s:%d %s %s · %s · %d cases%s\n", f.Suite, f.File, f.Line, f.Change, f.Signature, f.Origin, len(f.Cases), timing(f.DurationMS))
 				if f.Workers > 0 {
 					fmt.Printf("  Chromium · %d workers · setup%s\n", f.Workers, timing(f.SetupMS))
 				}
@@ -232,6 +280,9 @@ func run(args []string) int {
 					}
 				}
 			}
+		}
+		if metrics != nil {
+			metrics.print()
 		}
 		if duration != nil {
 			fmt.Println("Total" + timing(duration))
