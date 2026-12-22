@@ -16,7 +16,7 @@ export function activate(context: vscode.ExtensionContext) {
   function run(doc: vscode.TextDocument, action: Action, token?: vscode.CancellationToken) {
     const dir = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath ?? dirname(doc.fileName)
     return new Promise<Report>((resolve, reject) => {
-      const args = [action, '--json', action === 'scan' ? '-' : doc.fileName]
+      const args = [action, '--json', ...(token ? [] : ['--graph']), action === 'scan' ? '-' : doc.fileName]
       const child = execFile(exe, args, { cwd: dir, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
         cancel?.dispose()
         if (token?.isCancellationRequested) return resolve({functions: [], issues: []})
@@ -54,8 +54,8 @@ export function activate(context: vscode.ExtensionContext) {
       mark(doc, report)
       return report.functions.flatMap(f => {
         const range = doc.lineAt(f.line - 1).range
-        const title = ['NOOA', f.origin, f.cases.length + ' casos', ...(f.model ? ['TLC'] : [])].join(' · ')
-        const lenses = [new vscode.CodeLens(range, { title, command: 'nooa.show', arguments: [doc.uri] })]
+        const title = ['NOOA · Ver gráfico', f.origin, f.cases.length + ' casos', ...(f.model ? ['TLC'] : [])].join(' · ')
+        const lenses = [new vscode.CodeLens(range, { title, command: 'nooa.show', arguments: [doc.uri, f.line] })]
         if (vscode.workspace.isTrusted) {
           lenses.push(new vscode.CodeLens(range, {
             title: '▶ Executar casos do arquivo', command: 'nooa.test', arguments: [doc.uri]
@@ -69,7 +69,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
   })
 
-  async function show(action: Action, uri?: vscode.Uri) {
+  async function show(action: Action, uri?: vscode.Uri, line?: number) {
     try {
       const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document
       if (!doc || doc.uri.scheme !== 'file' || !doc.fileName.endsWith('.ts')) throw Error('Abra um arquivo .ts.')
@@ -86,7 +86,7 @@ export function activate(context: vscode.ExtensionContext) {
         {enableScripts: true, localResourceRoots: [assets]})
       const web = panel.webview
       const url = (file: string) => web.asWebviewUri(vscode.Uri.joinPath(assets, file))
-      const data = Buffer.from(JSON.stringify(report)).toString('base64')
+      const data = Buffer.from(JSON.stringify({...report, focusLine: line, file: doc.fileName.split('/').pop()})).toString('base64')
       web.html = `<!doctype html><html lang="pt-BR"><head>
         <meta charset="UTF-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource}; script-src ${web.cspSource};">
@@ -99,7 +99,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(diagnostics, provider,
     vscode.workspace.onDidCloseTextDocument(doc => diagnostics.delete(doc.uri)),
-    vscode.commands.registerCommand('nooa.show', uri => show('scan', uri)),
+    vscode.commands.registerCommand('nooa.show', (uri, line) => show('scan', uri, line)),
     vscode.commands.registerCommand('nooa.test', uri => show('test', uri)),
     vscode.commands.registerCommand('nooa.verify', uri => show('verify', uri)))
 }

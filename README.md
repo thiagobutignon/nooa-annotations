@@ -10,13 +10,21 @@ Escreva os exemplos junto da função TypeScript. A CLI em Go lê o contrato, ex
  * Function: sum(a: int, b: int): int
  * Description: Soma dois inteiros.
  * Tests: case(1, 1).expect(2), case(-3, 3).expect(0)
- * TLA+/TLC: models/Sum.tla [-3..3]
+ * TLC: sum
  * Origin: ai
  * Alternatives: Operador nativo ou uma biblioteca de precisão arbitrária.
  * Reason: O operador + é suficiente para os pequenos inteiros deste domínio.
  */
 export const sum = (a: number, b: number): number => a + b
 ```
+
+## Gráfico interativo
+
+O Go monta o grafo a partir dos casos. No VS Code, clique em **NOOA · Ver gráfico** sobre a função. No Chrome, abra o painel da extensão no PR. Selecione uma entrada no gráfico ou uma linha na tabela para destacar o caminho até a saída esperada. A legenda mostra o valor completo. O gráfico funciona sem Java e sem executar TypeScript.
+
+<img src="docs/sum.png" alt="Gráfico da função sum com a entrada -3, 3 selecionada e saída esperada 0" width="420">
+
+O número no nó TLC indica quantos pares o domínio contém. O resultado da verificação aparece abaixo da tabela depois de executar **Verificar com TLC** no VS Code. No Chrome a leitura é estática.
 
 ## Primeiro uso
 
@@ -59,6 +67,8 @@ git diff -U30 | ./dist/nooa diff --json -
 | `test` | Executa os casos em lote com um único processo Node |
 | `verify` | Executa os casos e compara as funções com modelo ao operador TLA+ |
 
+Para economizar tokens, o JSON padrão omite o grafo. Adicione `--graph` a `scan --json`, `diff --json`, `test --json` ou `verify --json` para receber `graph.inputs`, `graph.outputs` e `graph.routes`. A posição de cada entrada segue a ordem dos casos e sua rota aponta para o índice da saída esperada, a partir de zero.
+
 Os relatórios de análise usam `functions`, `issues`, `command` e `ok`. Verifique `cases[].status` e `model.status` para saber o que foi executado. Sem execução, esses campos ficam ausentes. A CLI retorna 0 em caso de sucesso, 1 em falha de análise ou execução e 2 para comando desconhecido ou falha de saída. Logs dos módulos vão para stderr.
 
 ### Antes de criar uma regex
@@ -74,11 +84,14 @@ Em [phone.ts](examples/phone.ts), um telefone canadense e um americano começam 
 
 ## O que o TLC verifica
 
-O [módulo Sum](examples/models/Sum.tla) define `Expected(a, b) == a + b`. Para `[-3..3]`, o Node executa a função nas 49 combinações. Go escreve um módulo temporário com uma tripla por observação, uma configuração `.cfg` e inicia o [TLC](https://github.com/tlaplus/tlaplus/releases). Este é o modelo gerado, aqui reduzido a duas observações para facilitar a leitura.
+A linha opcional `TLC: sum` seleciona uma [regra independente em Go](internal/contract/model.go) que gera `Expected(a, b) == a + b` em TLA+. As regras disponíveis são `sum`, `distance`, `difference`, `product`, `min` e `max`. O intervalo padrão é `[-3..3]`. Para mudar o domínio, use por exemplo `TLC: distance [-4..4]` como em [review.ts](examples/review.ts). Sem a linha, os casos e o gráfico continuam disponíveis.
+
+Para `[-3..3]`, o Node executa a função nas 49 combinações. Go escreve um módulo temporário com uma tripla por observação, uma configuração `.cfg` e inicia o [TLC](https://github.com/tlaplus/tlaplus/releases). Este é o modelo gerado, aqui reduzido a duas observações para facilitar a leitura.
 
 ```tla
 ---- MODULE NooaCheck ----
-EXTENDS Sum
+EXTENDS Integers
+Expected(a, b) == a + b
 VARIABLE sample
 Samples == {<<1, 1, 2>>, <<-3, 3, 0>>}
 Init == sample \in Samples
@@ -97,7 +110,7 @@ Cada tripla é um estado inicial. A transição mantém o estado. O invariante c
 
 A garantia cobre as observações do domínio finito escolhido. Ela não prova correção para todos os números, pureza ou efeitos colaterais. Veja [Model Checking TLA+ Specifications](https://lamport.azurewebsites.net/pubs/yuanyu-model-checking.pdf) e o [exemplo DieHard](https://github.com/tlaplus/Examples/tree/master/specifications/DieHard).
 
-Nesta versão o modelo aceita duas entradas `int`, resultado inteiro entre −2147483647 e 2147483647 e até 64 valores por eixo entre −10000 e 10000. Use um módulo autônomo com os módulos padrão do TLC e um caminho relativo ao arquivo TypeScript. Use `TLA+/TLC: none` para funções sem modelo. Os exemplos anotados substituem a escrita de testes individuais nesses casos. Integrações, efeitos e cenários complexos ainda precisam de cobertura própria.
+Nesta versão o modelo aceita duas entradas `int`, resultado inteiro entre −2147483647 e 2147483647 e até 64 valores por eixo entre −10000 e 10000. Os arquivos gerados são removidos ao final da execução. Para especificações próprias, a sintaxe antiga `TLA+/TLC: models/Custom.tla [-3..3]` continua aceita com um módulo autônomo relativo ao arquivo TypeScript, que define `Expected(a,b)`. Os exemplos anotados substituem a escrita de testes individuais nesses casos. Integrações, efeitos e cenários complexos ainda precisam de cobertura própria.
 
 ## Extensões
 
@@ -105,7 +118,7 @@ Nesta versão o modelo aceita duas entradas `int`, resultado inteiro entre −21
 
 Instale o arquivo `.vsix` da [versão publicada](https://github.com/thiagobutignon/nooa-annotations/releases/latest) em **Extensions → Install from VSIX**. Para gerar o pacote na arquitetura local, rode `make package`. O VSIX inclui o binário Go.
 
-Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA** para ver o contrato ou em **Executar casos do arquivo**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR na raiz do workspace em `.tools/tla2tools.jar` ou use `TLA2TOOLS_JAR`.
+Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA · Ver gráfico** para ver o contrato ou em **Executar casos do arquivo**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR na raiz do workspace em `.tools/tla2tools.jar` ou use `TLA2TOOLS_JAR`.
 
 ### Chrome e GitHub
 
@@ -126,4 +139,4 @@ make package
 
 Os testes de integração da ferramenta cobrem erros de anotação, resultados incorretos, exceções, diffs e o contraexemplo do TLC. Para testar o Chrome com uma resposta simulada, configure `CHROME_BIN` para o executável do Chromium ou Chrome for Testing e rode `node scripts/chrome.mjs`. Para o VS Code, use `code --extensionDevelopmentPath="$PWD/extensions/vscode" --extensionTestsPath="$PWD/scripts/vscode.cjs" "$PWD"` em um workspace confiável.
 
-Em um Apple M4 Pro, com os dois exemplos, a mediana de oito execuções de `./dist/nooa <comando> --json examples` foi 4,1 ms para `scan`, 3,7 ms para `diagram`, 74 ms para `test` e 319 ms para `verify`. Os tempos incluem a inicialização dos processos. Estes números medem apenas esta pequena amostra local.
+Na versão 0.1.0 em um Apple M4 Pro, com os dois exemplos originais, a mediana de oito execuções de `./dist/nooa <comando> --json examples` foi 4,1 ms para `scan`, 3,7 ms para `diagram`, 74 ms para `test` e 319 ms para `verify`. Os tempos incluem a inicialização dos processos. Estes números medem apenas esta pequena amostra local.

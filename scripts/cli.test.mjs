@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, cpSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -21,7 +21,6 @@ function fixture(t, source) {
   t.after(() => rmSync(dir, {recursive: true, force: true}))
   const file = join(dir, 'example.ts')
   writeFileSync(file, source)
-  cpSync('examples/models', join(dir, 'models'), {recursive: true})
   return file
 }
 
@@ -32,7 +31,7 @@ test('scan, diagram and execution share one contract', () => {
   assert.equal(functions[1].importVisible, true)
   assert.equal(run('scan', '-', phone.slice(phone.indexOf('/**'))).functions[0].importVisible, false)
   assert.equal(functions[1].cases[0].args[0], '(213) 373-4253')
-  assert.match(run('diagram', 'examples').diagram, /TLC models\/Sum.tla/)
+  assert.match(run('diagram', 'examples').diagram, /TLC sum · -3..3/)
   const report = run('test', 'examples')
   assert.ok(report.functions.flatMap(f => f.cases).every(c => c.status === 'passed'))
   assert.equal(report.functions[0].cases[2].actual, false)
@@ -45,7 +44,10 @@ test('invalid signatures, values, domains and missing reasoning fail closed', ()
     sum.replace('case(1, 1)', 'case(1, "1")'),
     sum.replace('case(1, 1)', 'case(1)'),
     sum.replace('expect(2)', 'expect(1.5)'),
-    sum.replace('[-3..3]', '[-300..300]'),
+    sum.replace('TLC: sum', 'TLC: sum [-300..300]'),
+    sum.replace('TLC: sum', 'TLC: typo'),
+    sum.replace('TLC: sum', 'TLC: '),
+    sum.replace('TLC: sum', 'TLC: sum\n * TLA+/TLC: none'),
     sum.replace('Origin: ai', 'Origin: unknown'),
     sum.replace(/ \* Reason:.+/, ''),
     phone.replace(/ \* Source:.+/, ''),
@@ -83,4 +85,22 @@ test('TLC catches an implementation bug outside the written cases', {skip: !proc
   assert.equal(f.model.samples, 49)
   assert.equal(f.model.status, 'failed')
   assert.match(f.model.log, /Invariant Conforms is violated/)
+})
+
+test('compact rules are optional, independent and backward compatible', () => {
+  const [f] = run('scan', '-', sum).functions
+  assert.deepEqual(f.model, { rule: 'sum', min: -3, max: 3 })
+  assert.equal(f.graph, undefined)
+  assert.equal(run('scan', '-', sum.replace('TLC: sum', '')).functions[0].model, undefined)
+  const legacy = sum.replace('TLC: sum', 'TLA+/TLC: custom/Sum.tla [-2..2]')
+  assert.deepEqual(run('scan', '-', legacy).functions[0].model, {path:'custom/Sum.tla', min:-2, max:2})
+  const report = run('diagram', '-', phone)
+  assert.deepEqual(report.functions[0].graph.routes, [0, 0, 1, 1, 1])
+  assert.deepEqual(report.functions[0].graph.outputs, ['true','false'])
+})
+
+test('explicit custom modules still work', {skip: !process.env.TEST_TLC}, t => {
+  const file = fixture(t, sum.replace('TLC: sum', 'TLA+/TLC: Custom.tla [-2..2]'))
+  writeFileSync(join(file, '..', 'Custom.tla'), '---- MODULE Custom ----\nEXTENDS Integers\nExpected(a, b) == a + b\n====\n')
+  assert.equal(run('verify', file).functions[0].model.samples, 25)
 })

@@ -9,7 +9,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max'
  *   case(-3, 2).expect(5)
  *   case(2, -3).expect(5)
  *   case(-4, -1).expect(3)
- * TLA+/TLC: models/Distance.tla [-4..4]
+ * TLC: distance [-4..4]
  * Origin: ai
  * Alternatives: Math.abs ou subtrair o menor inteiro do maior.
  * Reason: Math.abs expressa a distância diretamente. O modelo usa uma comparação independente para escolher a ordem da subtração.
@@ -27,7 +27,6 @@ export const distance = (a: number, b: number): number => Math.abs(a - b)
  *   case("213-373-4253 ext. 42").expect("")
  *   case("Ligue para 213-373-4253").expect("")
  *   case("123").expect("")
- * TLA+/TLC: none
  * Origin: library libphonenumber-js/max
  * Alternatives: Remover caracteres com uma regex ou usar os metadados de libphonenumber-js.
  * Reason: O DDI +1 também atende o Canadá. A biblioteca distingue os países e permite rejeitar ramais sem perder informação silenciosamente.

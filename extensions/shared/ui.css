@@ -14,15 +14,14 @@
 }
 * { box-sizing: border-box }
 body { margin: auto; padding: 16px; max-width: 740px; background: var(--bg); color: var(--ink); overflow-wrap: anywhere }
-.brand,.row,.flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.brand,.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .brand { font-size: 21px; letter-spacing: -.05em }
 .mark { background: #5549db; color: white; font-size: 17px; font-weight: 800; text-align: center; width: 29px; line-height: 29px; border-radius: 9px }
 .sub { margin-left: auto; font-size: 12px; letter-spacing: 0; color: var(--muted) }
 .summary,.empty,#status { color: var(--muted); font-size: 13px; margin: 12px 0 }
 article,.issue { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 14px 0 }
 .row { justify-content: space-between; color: var(--muted); font-size: 12px }
-.pill,.flow b { padding: 3px 8px; background: var(--soft); border-radius: 6px; color: var(--accent); font-size: 12px }
-.flow { margin: 16px 0; color: var(--muted) }
+.pill { padding: 3px 8px; background: var(--soft); border-radius: 6px; color: var(--accent); font-size: 12px }
 h2 { font-size: 22px; letter-spacing: -.04em; margin: 12px 0 0 }
 code,td,pre,textarea { font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace }
 pre { white-space: pre-wrap }
@@ -37,3 +36,28 @@ details { margin: 12px 0 }
 summary,button { cursor: pointer }
 button { background: #5549db; color: white; font: inherit; font-weight: 600; padding: 7px 14px; border: 0; border-radius: 7px }
 textarea { padding: 8px; margin: 8px 0; background: var(--card); width: 100%; min-height: 100px; border-radius: 8px; border: 1px solid var(--line); color: inherit }
+
+.graph { margin: 16px 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background-color: var(--bg) }
+.graph figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 10px 12px; font-size: 13px; border-bottom: 1px solid var(--line) }
+.graph figcaption span { color: var(--muted); font-size: 12px }
+.graph svg { display: block; width: 100%; max-width: 480px; margin: 6px auto; background-image: radial-gradient(var(--line) .85px, transparent 1px); background-size: 13px 13px }
+.graph text { fill: var(--ink); text-anchor: middle; font: 11.5px ui-monospace, monospace }
+.graph .heading, .graph .origin { font: 600 10px system-ui, sans-serif; letter-spacing: .08em; fill: var(--muted) }
+.graph rect { stroke: var(--line); fill: var(--card) }
+.graph path { stroke: var(--muted); stroke-width: 1.3; fill: none; opacity: .45 }
+.graph path.active { stroke: var(--accent); stroke-width: 2.5; opacity: 1 }
+.graph .model-link { stroke-dasharray: 3 2 }
+.graph .active rect { stroke: var(--accent); fill: var(--soft) }
+.graph .active text, .graph .model text { fill: var(--accent); font-weight: 600 }
+.graph .fn rect { stroke: #5549db; fill: #5549db }
+.graph .fn text { fill: white; font-weight: 600 }
+.graph .input, tbody tr { cursor: pointer }
+.graph output { display: block; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--card); font: 12px/1.6 ui-monospace, monospace; overflow-wrap: anywhere }
+.graph .passed text { fill: var(--ok) }
+.graph .failed text { fill: var(--bad) }
+tr.current { background: var(--soft) }
+@media (max-width: 410px) {
+  body { padding: 10px }
+  article { padding: 12px }
+  .graph { margin-inline: -6px }
+}

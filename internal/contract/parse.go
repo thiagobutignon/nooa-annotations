@@ -7,7 +7,6 @@ import (
 	"math"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -39,6 +38,7 @@ type Function struct {
 	Alternatives  string `json:"alternatives"`
 	Reason        string `json:"reason"`
 	Source        string `json:"source,omitempty"`
+	Graph         *Graph `json:"graph,omitempty"`
 	ImportVisible *bool  `json:"importVisible,omitempty"`
 }
 
@@ -51,7 +51,8 @@ type Case struct {
 }
 
 type Model struct {
-	Path    string `json:"path"`
+	Path    string `json:"path,omitempty"`
+	Rule    string `json:"rule,omitempty"`
 	Min     int    `json:"min"`
 	Max     int    `json:"max"`
 	Status  string `json:"status,omitempty"`
@@ -66,7 +67,6 @@ var (
 	sig          = regexp.MustCompile(`^(` + ident + `)\(([^()]*)\)\s*:\s*` + kind + `$`)
 	param        = regexp.MustCompile(`^(` + ident + `)\s*:\s*` + kind + `$`)
 	declaration  = regexp.MustCompile(`^\s*export\s+(?:const\s+(` + ident + `)\s*=\s*(?:async\s*)?|(?:async\s+)?function\s+(` + ident + `)\s*)\(([^()]*)\)`)
-	modelSpec    = regexp.MustCompile(`^([a-zA-Z0-9_./-]+\.tla)\s+\[(-?\d+)\.\.(-?\d+)\]$`)
 	origin       = regexp.MustCompile(`^(ai|human|library [@a-zA-Z0-9_./-]+)$`)
 	directImport = regexp.MustCompile(`(?m)^\s*import\s+(?:[a-zA-Z0-9_$*,\s{}]+\s+from\s*)?["']([^"'\r\n]+)["']`)
 	marker       = regexp.MustCompile(`(?m)^\s*\*?\s*@nooa\s*$`)
@@ -175,12 +175,16 @@ func parse(f *Function, body, after string, partial bool) error {
 			if v != "" {
 				tests = append(tests, v)
 			}
-		case "Function", "Description", "Origin", "Alternatives", "Reason", "Source", "TLA+/TLC":
+		case "TLC", "TLA+/TLC":
+			if v == "" {
+				return fmt.Errorf("empty TLC rule")
+			}
+		case "Function", "Description", "Origin", "Alternatives", "Reason", "Source":
 		default:
 			return fmt.Errorf("unknown field %q", key)
 		}
 	}
-	for _, key := range []string{"Function", "Description", "Origin", "Alternatives", "Reason", "TLA+/TLC"} {
+	for _, key := range []string{"Function", "Description", "Origin", "Alternatives", "Reason"} {
 		if fields[key] == "" {
 			return fmt.Errorf("missing %s", key)
 		}
@@ -244,17 +248,22 @@ func parse(f *Function, body, after string, partial bool) error {
 		}
 		f.Cases = append(f.Cases, cases...)
 	}
-	if v := fields["TLA+/TLC"]; v != "none" {
-		parts := modelSpec.FindStringSubmatch(v)
-		if parts == nil || strings.Join(types, ",") != "int,int" || m[3] != "int" {
-			return fmt.Errorf("expected file.tla [min..max] for (int, int): int or none")
+	v := fields["TLC"]
+	if old := fields["TLA+/TLC"]; old != "" {
+		if v != "" {
+			return fmt.Errorf("duplicate TLC rule")
 		}
-		lo, e1 := strconv.Atoi(parts[2])
-		hi, e2 := strconv.Atoi(parts[3])
-		if e1 != nil || e2 != nil || lo < -10000 || hi > 10000 || hi < lo || hi-lo >= 64 {
-			return fmt.Errorf("invalid domain (up to 64 integers within ±10000)")
+		v = old
+	}
+	if v != "" && v != "none" {
+		if strings.Join(types, ",") != "int,int" || m[3] != "int" {
+			return fmt.Errorf("TLC requires (int, int): int")
 		}
-		f.Model = &Model{Path: parts[1], Min: lo, Max: hi}
+		model, err := parseModel(v)
+		if err != nil {
+			return err
+		}
+		f.Model = model
 	}
 	return nil
 }

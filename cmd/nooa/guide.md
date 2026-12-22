@@ -11,8 +11,10 @@
    behavior comes from a dependency, even if an AI wrote the glue. Include
    Source with the HTTPS documentation URL for libraries. Record alternatives
    and the trade-off. Never claim a library was used solely because it was considered.
-5. For two integers returning an integer, optionally replace none with
-   models/Sum.tla [-3..3] and define Expected(a, b) in that module.
+5. Optionally add TLC: sum for a two-integer sum. The built-in rules sum,
+   distance, difference, product, min and max default to [-3..3]. Override
+   with e.g. TLC: distance [-4..4]. Omit the field for other functions.
+   The diagram is generated from the cases. Do not write a graph or a .tla file.
 6. Run nooa test --json or nooa verify --json only on trusted files.
    Read issues, cases[].status and model.status. A scan is never a test run.
 
@@ -21,7 +23,7 @@
      * Function: sum(a: int, b: int): int
      * Description: Add small integers.
      * Tests: case(1, 1).expect(2), case(-1, 1).expect(0)
-     * TLA+/TLC: none
+     * TLC: sum
      * Origin: ai
      * Alternatives: Native arithmetic or an arbitrary-precision library.
      * Reason: Small integers fit in JavaScript's safe range.

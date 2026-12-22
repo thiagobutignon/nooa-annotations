@@ -122,13 +122,20 @@ func checkModel(f contract.Function, samples [][3]int) error {
 	if _, err = os.Stat(jar); err != nil {
 		return fmt.Errorf("set TLA2TOOLS_JAR: %w", err)
 	}
-	name := strings.TrimSuffix(filepath.Base(m.Path), ".tla")
-	if !moduleName.MatchString(name) || name == "NooaCheck" {
-		return fmt.Errorf("invalid TLA+ module name")
-	}
-	spec, err := os.ReadFile(filepath.Join(filepath.Dir(f.File), m.Path))
-	if err != nil {
-		return err
+	// Built-in rules fit directly inside the temporary TLC harness.
+	preamble := "EXTENDS Integers\nExpected(a, b) == " + m.Expected()
+	files := map[string]string{}
+	if m.Path != "" {
+		name := strings.TrimSuffix(filepath.Base(m.Path), ".tla")
+		if !moduleName.MatchString(name) || name == "NooaCheck" {
+			return fmt.Errorf("invalid TLA+ module name")
+		}
+		spec, err := os.ReadFile(filepath.Join(filepath.Dir(f.File), m.Path))
+		if err != nil {
+			return err
+		}
+		files[name+".tla"] = string(spec)
+		preamble = "EXTENDS " + name
 	}
 	dir, err := os.MkdirTemp("", "nooa-tlc-*")
 	if err != nil {
@@ -144,19 +151,17 @@ func checkModel(f contract.Function, samples [][3]int) error {
 	for _, s := range samples {
 		tuples = append(tuples, fmt.Sprintf("<<%d, %d, %d>>", s[0], s[1], s[2]))
 	}
-	wrapper := fmt.Sprintf(`---- MODULE NooaCheck ----
-EXTENDS %s
+	files["NooaCheck.tla"] = fmt.Sprintf(`---- MODULE NooaCheck ----
+%s
 VARIABLE sample
 Samples == {%s}
 Init == sample \in Samples
 Next == UNCHANGED sample
 Conforms == sample[3] = Expected(sample[1], sample[2])
 ====
-`, name, strings.Join(tuples, ",\n            "))
-	for file, content := range map[string]string{
-		name + ".tla": string(spec), "NooaCheck.tla": wrapper,
-		"NooaCheck.cfg": "INIT Init\nNEXT Next\nINVARIANT Conforms\n",
-	} {
+`, preamble, strings.Join(tuples, ",\n            "))
+	files["NooaCheck.cfg"] = "INIT Init\nNEXT Next\nINVARIANT Conforms\n"
+	for file, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0600); err != nil {
 			return err
 		}
@@ -174,7 +179,7 @@ Conforms == sample[3] = Expected(sample[1], sample[2])
 	log, err := cmd.CombinedOutput()
 	m.Log = string(log)
 	if err != nil {
-		return fmt.Errorf("TLC %s: %w", name, err)
+		return fmt.Errorf("TLC %s: %w", m.Label(), err)
 	}
 	if !strings.Contains(m.Log, "Model checking completed. No error has been found") {
 		return fmt.Errorf("TLC did not report a successful check")

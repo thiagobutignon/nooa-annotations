@@ -3,7 +3,7 @@
   "displayName": "NOOA Annotations",
   "description": "Visualize contratos, casos, origem e modelos TLA+ em funções TypeScript.",
   "publisher": "thiagobutignon",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": { "vscode": "^1.90.0" },
   "repository": { "type": "git", "url": "https://github.com/thiagobutignon/nooa-annotations.git" },
   "main": "./out/extension.js",
@@ -12,7 +12,7 @@
   "capabilities": { "untrustedWorkspaces": { "supported": "limited", "description": "Somente leitura das anotações." } },
   "contributes": {
     "commands": [
-      { "command": "nooa.show", "title": "NOOA: Visualizar anotações" },
+      { "command": "nooa.show", "title": "NOOA: Ver gráfico e anotações" },
       { "command": "nooa.test", "title": "NOOA: Executar casos do arquivo", "enablement": "isWorkspaceTrusted" },
       { "command": "nooa.verify", "title": "NOOA: Executar casos e TLC do arquivo", "enablement": "isWorkspaceTrusted" }
     ],

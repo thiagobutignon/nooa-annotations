@@ -16,6 +16,7 @@ import (
 const usage = `nooa scan|test|verify|diagram [--json] <file.ts|directory>...
 nooa scan|diff [--json] -     read TypeScript or unified diff on stdin
 nooa search [--json] <terms>  query the public npm registry
+nooa scan --json --graph      include graph data in a report
 nooa guide [--json]           instructions for AI agents
 
 scan, diff and diagram are static. test imports trusted TypeScript in Node.
@@ -70,19 +71,6 @@ func read(r *contract.Report, paths []string) {
 	}
 }
 
-func diagram(r contract.Report) string {
-	var b strings.Builder
-	b.WriteString("flowchart LR\n")
-	for i, f := range r.Functions {
-		fmt.Fprintf(&b, "  f%d[\"%s\"] --> c%d[\"%d cases\"]\n", i, f.Name, i, len(f.Cases))
-		fmt.Fprintf(&b, "  f%d --> o%d[\"%s\"]\n", i, i, f.Origin)
-		if m := f.Model; m != nil {
-			fmt.Fprintf(&b, "  f%d --> t%d[\"TLC %s · %d..%d\"]\n", i, i, m.Path, m.Min, m.Max)
-		}
-	}
-	return b.String()
-}
-
 func main() { os.Exit(run(os.Args[1:])) }
 func run(args []string) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
@@ -91,10 +79,12 @@ func run(args []string) int {
 	}
 	cmd := args[0]
 	var paths []string
-	machine := false
+	machine, graphs := false, false
 	for _, s := range args[1:] {
 		if s == "--json" {
 			machine = true
+		} else if s == "--graph" {
+			graphs = true
 		} else {
 			paths = append(paths, s)
 		}
@@ -142,6 +132,9 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
+	if cmd == "diagram" || graphs {
+		r.AddGraphs()
+	}
 	if machine {
 		out := struct {
 			contract.Report
@@ -150,14 +143,14 @@ func run(args []string) int {
 			Diagram string `json:"diagram,omitempty"`
 		}{Report: r, Command: cmd, OK: len(r.Issues) == 0}
 		if cmd == "diagram" {
-			out.Diagram = diagram(r)
+			out.Diagram = r.Mermaid()
 		}
 		if err := enc.Encode(out); err != nil {
 			return 2
 		}
 	} else {
 		if cmd == "diagram" {
-			fmt.Print(diagram(r))
+			fmt.Print(r.Mermaid())
 		} else {
 			for _, f := range r.Functions {
 				fmt.Printf("%s:%d %s %s · %s · %d cases\n", f.File, f.Line, f.Change, f.Signature, f.Origin, len(f.Cases))
