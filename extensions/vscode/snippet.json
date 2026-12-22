@@ -7,7 +7,7 @@
       " * Function: ${1:sum}(a: int, b: int): int",
       " * Description: ${2:Soma dois inteiros.}",
       " * Tests: ${3:case(1, 1).expect(2)}",
-      " * TLA+/TLC: ${4:none}",
+      " * TLC: ${4:sum}",
       " * Origin: ${5|human,ai,library|}",
       " * Alternatives: ${6}",
       " * Reason: ${7}",

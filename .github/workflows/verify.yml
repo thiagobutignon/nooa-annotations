@@ -12,6 +12,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      GOCOVERDIR: ${{ github.workspace }}/dist/go-counters
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,16 +21,60 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.25.x'
-          cache: false
+          cache-dependency-path: go.mod
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - run: npm ci --ignore-scripts
+      - name: Prepare Chromium and build NOOA
+        run: |
+          ./node_modules/.bin/playwright-core install --with-deps chromium --only-shell &
+          browser=$!
+          make build
+          wait "$browser"
+      - run: npm run login:build
       - run: make tlc
       - run: go vet ./...
-      - run: TEST_TLC=1 make test
-      - run: make verify
+      - name: Instrument Go CLI
+        run: |
+          mkdir -p "$GOCOVERDIR"
+          go build -cover -o dist/nooa ./cmd/nooa
+      - name: Unit tests and TLC
+        run: node scripts/report.mjs unit
+      - name: API integration
+        if: success() || failure()
+        run: node scripts/report.mjs integration
+      - name: E2E in Chromium
+        if: success() || failure()
+        run: node scripts/report.mjs e2e
+      - name: Merge TypeScript coverage
+        if: success() || failure()
+        run: node scripts/report.mjs merge
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nooa-report
+          path: |
+            dist/nooa-report.json
+            dist/nooa-unit.json
+            dist/nooa-integration.json
+            dist/nooa-e2e.json
+      - run: go test ./...
+        if: success() || failure()
+      - run: node --test scripts/*.test.mjs
+        if: success() || failure()
+        env:
+          TEST_TLC: '1'
+          NOOA_CI_REPORT: dist/nooa-report.json
+      - name: Go CLI statement coverage
+        if: success() || failure()
+        run: |
+          go tool covdata textfmt -i="$GOCOVERDIR" -o dist/go-coverage.out
+          go tool cover -func=dist/go-coverage.out
+          echo "### Go CLI" >> "$GITHUB_STEP_SUMMARY"
+          go tool cover -func=dist/go-coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"

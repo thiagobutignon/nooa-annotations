@@ -1,0 +1,85 @@
+name: Windows extensions
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: make package-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nooa-windows
+          path: dist/windows/
+          if-no-files-found: error
+          compression-level: 0
+
+  smoke:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nooa-windows
+          path: dist/windows
+      - name: Run the packaged CLI from a path with spaces
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'NOOA Windows'
+          $vsix = Resolve-Path 'dist/windows/nooa-win32-${{ matrix.arch }}.vsix'
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($vsix.Path, $target)
+          $editor = Join-Path $target 'extension'
+          $cli = Join-Path $editor 'bin/nooa.exe'
+          $sample = Join-Path $target 'soma simples.ts'
+          Copy-Item examples/sum.ts $sample
+          $report = & $cli test --unit --json $sample | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $report.functions[0].cases.Count -ne 3 -or $report.functions[0].cases.status -ne 'passed') {
+            throw 'Expected three passing TypeScript cases'
+          }
+          "NOOA_VSCODE_DIR=$editor" >> $env:GITHUB_ENV
+      - name: Test the unpacked Chrome panel and React example
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --ignore-scripts
+          npx playwright-core install chromium
+          $env:NOOA_CHROME_DIR = Join-Path $env:RUNNER_TEMP 'NOOA Chrome'
+          Expand-Archive dist/windows/nooa-chrome.zip $env:NOOA_CHROME_DIR
+          node scripts/chrome.mjs
+          & "$env:NOOA_VSCODE_DIR/bin/nooa.exe" test --e2e examples/login/Login.tsx

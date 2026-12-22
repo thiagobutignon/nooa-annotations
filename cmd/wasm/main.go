@@ -10,7 +10,9 @@ import (
 
 func main() {
 	js.Global().Set("nooaReview", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		data, _ := json.Marshal(contract.Review(args[0].String()))
+		report := contract.Review(args[0].String())
+		report.AddGraphs()
+		data, _ := json.Marshal(report)
 		return string(data)
 	}))
 	select {}

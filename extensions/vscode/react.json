@@ -1,0 +1,17 @@
+{
+  "NOOA React": {
+    "prefix": "nooa-react",
+    "body": [
+      "/**",
+      " * @nooa",
+      " * Component: ${1:Login}",
+      " * Description: ${2:Exibe o formulário de login.}",
+      " * Tests:",
+      " *   render().expectVisible(\"${3:Entrar}\")",
+      " * Origin: ${4|human,ai|}",
+      " * Alternatives: ${5}",
+      " * Reason: ${6}",
+      " */"
+    ]
+  }
+}

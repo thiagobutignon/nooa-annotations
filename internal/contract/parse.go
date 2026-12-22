@@ -7,7 +7,6 @@ import (
 	"math"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -27,36 +26,53 @@ func (r *Report) Problem(file string, line int, msg string) {
 }
 
 type Function struct {
-	File          string `json:"file"`
-	Line          int    `json:"line"`
-	Change        string `json:"change,omitempty"`
-	Name          string `json:"name"`
-	Signature     string `json:"signature"`
-	Description   string `json:"description"`
-	Cases         []Case `json:"cases"`
-	Model         *Model `json:"model,omitempty"`
-	Origin        string `json:"origin"`
-	Alternatives  string `json:"alternatives"`
-	Reason        string `json:"reason"`
-	Source        string `json:"source,omitempty"`
-	ImportVisible *bool  `json:"importVisible,omitempty"`
+	Suite         string    `json:"suite"`
+	Workers       int       `json:"workers,omitempty"`
+	SetupMS       *float64  `json:"setupMs,omitempty"`
+	DurationMS    *float64  `json:"durationMs,omitempty"`
+	Component     bool      `json:"component,omitempty"`
+	Fixture       string    `json:"fixture,omitempty"`
+	Policy        string    `json:"policy,omitempty"`
+	Coverage      *Coverage `json:"coverage,omitempty"`
+	File          string    `json:"file"`
+	Line          int       `json:"line"`
+	Change        string    `json:"change,omitempty"`
+	Name          string    `json:"name"`
+	Signature     string    `json:"signature"`
+	Description   string    `json:"description"`
+	Cases         []Case    `json:"cases"`
+	Model         *Model    `json:"model,omitempty"`
+	Origin        string    `json:"origin"`
+	Alternatives  string    `json:"alternatives"`
+	Reason        string    `json:"reason"`
+	Source        string    `json:"source,omitempty"`
+	Graph         *Graph    `json:"graph,omitempty"`
+	ImportVisible *bool     `json:"importVisible,omitempty"`
 }
 
 type Case struct {
-	Args     []any  `json:"args"`
-	Expected any    `json:"expected"`
-	Actual   any    `json:"actual,omitempty"`
-	Status   string `json:"status,omitempty"`
-	Error    string `json:"error,omitempty"`
+	DurationMS *float64 `json:"durationMs,omitempty"`
+	FailedStep int      `json:"failedStep,omitempty"`
+	Line       int      `json:"line,omitempty"`
+	Steps      []Step   `json:"steps,omitempty"`
+	Args       []any    `json:"args"`
+	Expected   any      `json:"expected"`
+	Actual     any      `json:"actual,omitempty"`
+	Status     string   `json:"status,omitempty"`
+	Error      string   `json:"error,omitempty"`
 }
 
 type Model struct {
-	Path    string `json:"path"`
-	Min     int    `json:"min"`
-	Max     int    `json:"max"`
-	Status  string `json:"status,omitempty"`
-	Samples int    `json:"samples,omitempty"`
-	Log     string `json:"log,omitempty"`
+	DurationMS *float64 `json:"durationMs,omitempty"`
+	States     []string `json:"states,omitempty"`
+	Events     []string `json:"events,omitempty"`
+	Path       string   `json:"path,omitempty"`
+	Rule       string   `json:"rule,omitempty"`
+	Min        int      `json:"min"`
+	Max        int      `json:"max"`
+	Status     string   `json:"status,omitempty"`
+	Samples    int      `json:"samples,omitempty"`
+	Log        string   `json:"log,omitempty"`
 }
 
 const ident = "[a-zA-Z_$][a-zA-Z0-9_$]*"
@@ -66,7 +82,6 @@ var (
 	sig          = regexp.MustCompile(`^(` + ident + `)\(([^()]*)\)\s*:\s*` + kind + `$`)
 	param        = regexp.MustCompile(`^(` + ident + `)\s*:\s*` + kind + `$`)
 	declaration  = regexp.MustCompile(`^\s*export\s+(?:const\s+(` + ident + `)\s*=\s*(?:async\s*)?|(?:async\s+)?function\s+(` + ident + `)\s*)\(([^()]*)\)`)
-	modelSpec    = regexp.MustCompile(`^([a-zA-Z0-9_./-]+\.tla)\s+\[(-?\d+)\.\.(-?\d+)\]$`)
 	origin       = regexp.MustCompile(`^(ai|human|library [@a-zA-Z0-9_./-]+)$`)
 	directImport = regexp.MustCompile(`(?m)^\s*import\s+(?:[a-zA-Z0-9_$*,\s{}]+\s+from\s*)?["']([^"'\r\n]+)["']`)
 	marker       = regexp.MustCompile(`(?m)^\s*\*?\s*@nooa\s*$`)
@@ -150,14 +165,16 @@ func splitParams(s string) []string {
 func parse(f *Function, body, after string, partial bool) error {
 	fields := map[string]string{}
 	var tests []string
+	var lines []int
 	inTests := false
-	for _, line := range strings.Split(body, "\n") {
+	for offset, line := range strings.Split(body, "\n") {
 		s := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
 		if s == "" || s == "@nooa" {
 			continue
 		}
-		if inTests && strings.HasPrefix(s, "case(") {
+		if inTests && stepStart.MatchString(s) {
 			tests = append(tests, s)
+			lines = append(lines, f.Line+offset)
 			continue
 		}
 		key, v, ok := strings.Cut(s, ":")
@@ -174,13 +191,18 @@ func parse(f *Function, body, after string, partial bool) error {
 		case "Tests":
 			if v != "" {
 				tests = append(tests, v)
+				lines = append(lines, f.Line+offset)
 			}
-		case "Function", "Description", "Origin", "Alternatives", "Reason", "Source", "TLA+/TLC":
+		case "TLC", "TLA+/TLC":
+			if v == "" {
+				return fmt.Errorf("empty TLC rule")
+			}
+		case "Suite", "Component", "Fixture", "Policy", "Function", "Description", "Origin", "Alternatives", "Reason", "Source":
 		default:
 			return fmt.Errorf("unknown field %q", key)
 		}
 	}
-	for _, key := range []string{"Function", "Description", "Origin", "Alternatives", "Reason", "TLA+/TLC"} {
+	for _, key := range []string{"Description", "Origin", "Alternatives", "Reason"} {
 		if fields[key] == "" {
 			return fmt.Errorf("missing %s", key)
 		}
@@ -198,6 +220,29 @@ func parse(f *Function, body, after string, partial bool) error {
 		u, err := url.Parse(f.Source)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 			return fmt.Errorf("expected an HTTPS Source for the library")
+		}
+	}
+	suite, specified := fields["Suite"]
+	if _, ok := fields["Component"]; ok {
+		if specified && suite != "e2e" {
+			return fmt.Errorf("Component requires Suite: e2e")
+		}
+		f.Suite = "e2e"
+		return parseComponent(f, fields, tests, lines, after, partial)
+	}
+	if !specified {
+		suite = "unit"
+	}
+	if suite != "unit" && suite != "integration" {
+		return fmt.Errorf("Function requires Suite: unit or integration")
+	}
+	f.Suite = suite
+	if f.Signature == "" {
+		return fmt.Errorf("missing Function or Component")
+	}
+	for _, key := range []string{"Fixture", "Policy"} {
+		if _, ok := fields[key]; ok {
+			return fmt.Errorf("%s requires Component", key)
 		}
 	}
 	m := sig.FindStringSubmatch(f.Signature)
@@ -244,17 +289,26 @@ func parse(f *Function, body, after string, partial bool) error {
 		}
 		f.Cases = append(f.Cases, cases...)
 	}
-	if v := fields["TLA+/TLC"]; v != "none" {
-		parts := modelSpec.FindStringSubmatch(v)
-		if parts == nil || strings.Join(types, ",") != "int,int" || m[3] != "int" {
-			return fmt.Errorf("expected file.tla [min..max] for (int, int): int or none")
+	v := fields["TLC"]
+	if old := fields["TLA+/TLC"]; old != "" {
+		if v != "" {
+			return fmt.Errorf("duplicate TLC rule")
 		}
-		lo, e1 := strconv.Atoi(parts[2])
-		hi, e2 := strconv.Atoi(parts[3])
-		if e1 != nil || e2 != nil || lo < -10000 || hi > 10000 || hi < lo || hi-lo >= 64 {
-			return fmt.Errorf("invalid domain (up to 64 integers within ±10000)")
+		v = old
+	}
+	if v != "" && v != "none" {
+		model, err := parseModel(v)
+		if err != nil {
+			return err
 		}
-		f.Model = &Model{Path: parts[1], Min: lo, Max: hi}
+		want := "int"
+		if len(model.States) > 0 {
+			want = "string"
+		}
+		if len(types) != 2 || types[0] != want || types[1] != want || m[3] != want {
+			return fmt.Errorf("TLC %s requires (%s, %s): %s", model.Label(), want, want, want)
+		}
+		f.Model = model
 	}
 	return nil
 }

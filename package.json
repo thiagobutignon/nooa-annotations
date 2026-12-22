@@ -4,16 +4,38 @@
   "type": "module",
   "scripts": {
     "build": "make build",
-    "test": "make test"
+    "test": "make test",
+    "test:unit": "make cli && ./dist/nooa test --unit examples",
+    "test:integration": "make cli && ./dist/nooa test --integration examples",
+    "test:e2e": "make cli && ./dist/nooa test --e2e examples",
+    "test:coverage": "make cli && ./dist/nooa test --all --coverage examples",
+    "login:build": "tsc -p examples/login && esbuild examples/login/main.tsx --bundle --minify --loader:.woff2=file --outdir=dist/login && cp examples/login/index.html dist/login/",
+    "login": "npm run login:build && node examples/login/server.ts"
   },
   "dependencies": {
-    "libphonenumber-js": "1.13.19"
+    "@fontsource-variable/manrope": "5.3.2",
+    "@hono/node-server": "2.1.13",
+    "hono": "5.0.5",
+    "libphonenumber-js": "1.13.19",
+    "lucide-react": "1.95.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@jridgewell/trace-mapping": "0.3.31",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@types/vscode": "1.150.0",
     "@vscode/vsce": "4.1.1",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
     "playwright-core": "1.66.1",
+    "tsx": "4.23.16",
     "typescript": "7.1.2"
   },
   "overrides": {
