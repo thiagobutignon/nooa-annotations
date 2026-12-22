@@ -4,8 +4,8 @@ import { dirname } from 'node:path'
 
 type Action = 'scan' | 'test' | 'verify'
 interface Report {
-  functions: { line: number, origin: string, cases: unknown[], model?: object }[]
-  issues: { line: number, message: string }[]
+  functions: { line: number, origin: string, cases: unknown[], model?: object, policy?: string, component?: boolean }[]
+  issues: { file: string, line: number, message: string }[]
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -35,8 +35,9 @@ export function activate(context: vscode.ExtensionContext) {
 
   function mark(doc: vscode.TextDocument, report: Report) {
     diagnostics.set(doc.uri, report.issues.map(issue => {
-      const line = Math.min(doc.lineCount, Math.max(1, issue.line)) - 1
-      const diagnostic = new vscode.Diagnostic(doc.lineAt(line).range, issue.message, vscode.DiagnosticSeverity.Error)
+      const related = issue.file !== '-' && issue.file !== doc.fileName
+      const line = related ? 0 : Math.min(doc.lineCount, Math.max(1, issue.line)) - 1
+      const diagnostic = new vscode.Diagnostic(doc.lineAt(line).range, related ? issue.file + ':' + issue.line + ' · ' + issue.message : issue.message, vscode.DiagnosticSeverity.Error)
       diagnostic.source = 'nooa'
       return diagnostic
     }))
@@ -54,13 +55,13 @@ export function activate(context: vscode.ExtensionContext) {
       mark(doc, report)
       return report.functions.flatMap(f => {
         const range = doc.lineAt(f.line - 1).range
-        const title = ['NOOA · Ver gráfico', f.origin, f.cases.length + ' casos', ...(f.model ? ['TLC'] : [])].join(' · ')
+        const title = ['NOOA · Ver gráfico', f.origin, f.cases.length + (f.component ? ' cenários React' : ' casos'), ...(f.model || f.policy ? ['TLC'] : [])].join(' · ')
         const lenses = [new vscode.CodeLens(range, { title, command: 'nooa.show', arguments: [doc.uri, f.line] })]
         if (vscode.workspace.isTrusted) {
           lenses.push(new vscode.CodeLens(range, {
             title: '▶ Executar casos do arquivo', command: 'nooa.test', arguments: [doc.uri]
           }))
-          if (f.model) lenses.push(new vscode.CodeLens(range, {
+          if (f.model || f.policy) lenses.push(new vscode.CodeLens(range, {
             title: '▶ Verificar com TLC', command: 'nooa.verify', arguments: [doc.uri]
           }))
         }

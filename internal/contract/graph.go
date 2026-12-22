@@ -30,14 +30,19 @@ func (r *Report) AddGraphs() {
 		outputs := map[string]int{}
 		for _, c := range f.Cases {
 			args := literal(c.Args)
+			input := args[1 : len(args)-1]
 			label := literal(c.Expected)
+			if f.Component {
+				input = c.Args[0].(string)
+				label = c.Expected.(string)
+			}
 			index, exists := outputs[label]
 			if !exists {
 				index = len(g.Outputs)
 				outputs[label] = index
 				g.Outputs = append(g.Outputs, label)
 			}
-			g.Inputs = append(g.Inputs, args[1:len(args)-1])
+			g.Inputs = append(g.Inputs, input)
 			g.Routes = append(g.Routes, index)
 		}
 		f.Graph = g

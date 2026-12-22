@@ -22,7 +22,6 @@ extensions: cli
 
 test: build
 	$(GO) test ./...
-	./dist/nooa test examples
 	node --test scripts/*.test.mjs
 
 verify: cli

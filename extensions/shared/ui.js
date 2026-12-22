@@ -102,15 +102,49 @@ function caseGraph(f, rows) {
   return figure
 }
 
-function card(f) {
-  const box = el('article')
-  const top = el('div', 'row')
-  const file = f.file === '-' ? '' : f.file.split('/').pop()
-  const loc = el('span', 'path', (file ? file + ' · ' : '') + 'L' + f.line)
-  loc.title = f.file
-  top.append(loc)
-  if (f.change) top.append(el('b', 'pill ' + f.change, f.change === 'before' ? 'Antes' : 'Depois'))
-  box.append(top, el('h2', '', f.name), el('code', 'sig', f.signature), el('p', '', f.description))
+function componentGraph(f) {
+  const figure = el('figure', 'graph scenarios')
+  const caption = el('figcaption')
+  const passed = f.cases.filter(c => c.status === 'passed').length
+  const ran = f.cases.some(c => c.status)
+  caption.append(el('strong', '', 'Cenários no Chromium'),
+    el('span', '', (ran ? passed + '/' : '') + f.cases.length + (ran ? ' aprovados' : ' cenários')))
+  const buttons = el('div', 'choices')
+  const path = el('ol', 'timeline')
+  const result = el('output')
+  const label = step => step.op + '(' + step.args.map(a => JSON.stringify(a)).join(', ') + ')'
+  const picker = el('select')
+  picker.setAttribute('aria-label', 'Escolher cenário')
+  function select(i) {
+    const c = f.cases[i]
+    picker.selectedIndex = i
+    Array.from(buttons.children).forEach((btn, j) => btn.setAttribute('aria-pressed', String(j === i)))
+    path.replaceChildren()
+    c.steps.forEach((step, j) => {
+      const state = c.failedStep === j + 1 ? 'failed' : c.status === 'passed' || j+1 < c.failedStep ? 'passed' : ''
+      const entry = el('li', state)
+      entry.append(el('code', '', label(step)))
+      path.append(entry)
+    })
+    result.className = c.status || ''
+    result.textContent = 'L' + c.line + ' · ' + (c.error || c.actual || 'Sem execução')
+  }
+  f.cases.forEach((c, i) => {
+    const title = (i+1) + ' · ' + c.steps.map(label).join(' → ')
+    const button = el('button', c.status, i+1)
+    button.title = title
+    button.setAttribute('aria-label', title + (c.status === 'failed' ? ' · falhou' : c.status ? ' · passou' : ''))
+    button.onclick = () => select(i)
+    buttons.append(button)
+    picker.append(el('option', '', (c.status === 'failed' ? '✕ ' : c.status ? '✓ ' : '') + title))
+  })
+  picker.onchange = () => select(picker.selectedIndex)
+  figure.append(caption, buttons, picker, path, result)
+  select(Math.max(0, f.cases.findIndex(c => c.status === 'failed')))
+  return figure
+}
+
+function functionCases(box, f) {
 
   const cases = el('table')
   const head = cases.createTHead().insertRow()
@@ -125,6 +159,33 @@ function card(f) {
     row.append(el('td', c.status, c.status ? (c.status === 'passed' ? '✓ ' : '✕ ') + actual : ''))
   }
   box.append(caseGraph(f, Array.from(body.rows)), cases)
+}
+
+function card(f) {
+  const box = el('article')
+  const top = el('div', 'row')
+  const file = f.file === '-' ? '' : f.file.split('/').pop()
+  const loc = el('span', 'path', (file ? file + ' · ' : '') + 'L' + f.line)
+  loc.title = f.file
+  top.append(loc)
+  if (f.change) top.append(el('b', 'pill ' + f.change, f.change === 'before' ? 'Antes' : 'Depois'))
+  box.append(top, el('h2', '', f.name), el('code', 'sig', f.signature), el('p', '', f.description))
+
+  if (f.component) {
+    if (f.coverage) {
+      const {covered, total, missed} = f.coverage
+      const cov = el('div', 'coverage', 'V8 · ' + covered + '/' + total + ' linhas mapeadas no Chromium')
+      const bar = el('progress')
+      bar.max = total
+      bar.value = covered
+      bar.setAttribute('aria-label', 'Linhas exercitadas')
+      cov.append(bar)
+      if (missed.length) cov.append(el('span', '', 'Sem execução · L' + missed.join(', L')))
+      box.append(cov)
+    }
+    box.append(componentGraph(f))
+    if (f.policy) box.append(field('Política para o TLC', f.policy))
+  } else functionCases(box, f)
   const m = f.model
   if (m) {
     const status = {
@@ -174,7 +235,7 @@ function render(report, subtitle) {
   if (report.trusted && typeof acquireVsCodeApi === 'function' && items.length) {
     const editor = acquireVsCodeApi()
     const actions = el('div', 'actions')
-    for (const action of models.length ? ['test', 'verify'] : ['test']) {
+    for (const action of models.length || items.some(f => f.policy) ? ['test', 'verify'] : ['test']) {
       const button = el('button', action, action === 'test' ? '▶ Executar casos' : 'Verificar com TLC')
       button.title = 'Executar no arquivo salvo'
       button.addEventListener('click', () => editor.postMessage(action))
@@ -184,10 +245,10 @@ function render(report, subtitle) {
   }
   for (const e of issues) root.append(el('div', 'issue', e.file + ':' + e.line + ' · ' + e.message))
   if (!items.length && !issues.length) root.append(el('p', 'empty', 'Nenhuma anotação @nooa completa encontrada.'))
-  for (const f of items) {
+  for (const f of [...items].sort((a,b) => Number(!!b.component) - Number(!!a.component))) {
     const box = card(f)
     root.append(box)
-    if (f.line === report.focusLine && f !== items[0]) requestAnimationFrame(() => box.scrollIntoView())
+    if (f.line === report.focusLine && box.previousElementSibling?.matches("article")) requestAnimationFrame(() => box.scrollIntoView())
   }
 }
 

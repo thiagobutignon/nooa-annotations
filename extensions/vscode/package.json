@@ -1,9 +1,9 @@
 {
   "name": "nooa-annotations",
   "displayName": "NOOA Annotations",
-  "description": "Visualize contratos, casos, origem e modelos TLA+ em funções TypeScript.",
+  "description": "Visualize contratos, casos, origem e modelos TLA+ em funções TypeScript e componentes React.",
   "publisher": "thiagobutignon",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": { "vscode": "^1.90.0" },
   "repository": { "type": "git", "url": "https://github.com/thiagobutignon/nooa-annotations.git" },
   "main": "./out/extension.js",
@@ -16,6 +16,6 @@
       { "command": "nooa.test", "title": "NOOA: Executar casos do arquivo", "enablement": "isWorkspaceTrusted" },
       { "command": "nooa.verify", "title": "NOOA: Executar casos e TLC do arquivo", "enablement": "isWorkspaceTrusted" }
     ],
-    "snippets": [{ "language": "typescript", "path": "./snippet.json" }, { "language": "typescriptreact", "path": "./snippet.json" }]
+    "snippets": [{ "language": "typescript", "path": "./snippet.json" }, { "language": "typescriptreact", "path": "./snippet.json" }, { "language": "typescriptreact", "path": "./react.json" }]
   }
 }

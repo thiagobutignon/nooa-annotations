@@ -19,15 +19,17 @@ nooa search [--json] <terms>  query the public npm registry
 nooa scan --json --graph      include graph data in a report
 nooa guide [--json]           instructions for AI agents
 
-scan, diff and diagram are static. test imports trusted TypeScript in Node.
+scan, diff and diagram are static. test runs trusted TypeScript in Node and components in Chromium.
 verify also checks annotated finite domains using Java and TLA2TOOLS_JAR.`
 
 //go:embed guide.md
 var guide string
 
-func read(r *contract.Report, paths []string) {
+func read(r *contract.Report, paths []string, verify bool) {
 	seen := map[string]bool{}
-	for _, root := range paths {
+	var policies []string
+	for i := 0; i < len(paths); i++ {
+		root := paths[i]
 		if root == "-" {
 			data, err := io.ReadAll(os.Stdin)
 			if err != nil {
@@ -62,11 +64,35 @@ func read(r *contract.Report, paths []string) {
 			if err != nil {
 				return err
 			}
+			start := len(r.Functions)
 			r.Scan(path, string(data), 1, "")
+			if verify {
+				for _, f := range r.Functions[start:] {
+					if f.Policy != "" {
+						policy := filepath.Join(filepath.Dir(path), f.Policy)
+						paths = append(paths, policy)
+						policies = append(policies, policy)
+					}
+				}
+			}
 			return nil
 		})
 		if err != nil {
 			r.Problem(root, 1, err.Error())
+		}
+	}
+	for _, path := range policies {
+		abs, _ := filepath.Abs(path)
+		found := false
+		for _, f := range r.Functions {
+			file, _ := filepath.Abs(f.File)
+			if file == abs && f.Model != nil {
+				found = true
+				break
+			}
+		}
+		if !found {
+			r.Problem(path, 1, "Policy requires a TLC annotation")
 		}
 	}
 }
@@ -119,7 +145,7 @@ func run(args []string) int {
 			}
 		}
 		if len(r.Issues) == 0 {
-			read(&r, paths)
+			read(&r, paths, cmd == "verify")
 		}
 		if (cmd == "test" || cmd == "verify") && len(r.Issues) == 0 {
 			if len(r.Functions) == 0 {
@@ -134,6 +160,13 @@ func run(args []string) int {
 	}
 	if cmd == "diagram" || graphs {
 		r.AddGraphs()
+	} else if machine {
+		// Keep the default agent response compact. --graph includes the parsed steps.
+		for _, f := range r.Functions {
+			for i := range f.Cases {
+				f.Cases[i].Steps = nil
+			}
+		}
 	}
 	if machine {
 		out := struct {
@@ -158,6 +191,9 @@ func run(args []string) int {
 					if c.Status != "" {
 						fmt.Printf("  %s %v → %v\n", c.Status, c.Args, c.Actual)
 					}
+				}
+				if cov := f.Coverage; cov != nil {
+					fmt.Printf("  V8 %d/%d mapped lines · missed %v\n", cov.Covered, cov.Total, cov.Missed)
 				}
 				if m := f.Model; m != nil && m.Status != "" {
 					fmt.Printf("  TLC %s · %d samples\n", m.Status, m.Samples)

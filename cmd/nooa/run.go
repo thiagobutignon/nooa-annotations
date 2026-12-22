@@ -19,11 +19,16 @@ import (
 //go:embed runner.mjs
 var runner string
 
+//go:embed component.mjs
+var componentRunner string
+
 type outcome struct {
-	Cases []struct {
-		Actual any
-		Status string
-		Error  string
+	Coverage *contract.Coverage
+	Cases    []struct {
+		FailedStep int
+		Actual     any
+		Status     string
+		Error      string
 	}
 	Samples [][3]int
 	Error   string
@@ -45,9 +50,17 @@ func execute(r *contract.Report, verify bool) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	limit := 30 * time.Second
+	program := runner
+	for _, f := range batch {
+		if f.Component {
+			limit += 120 * time.Second
+			program = componentRunner + "\n" + runner
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "--input-type=module", "-e", runner)
+	cmd := exec.CommandContext(ctx, "node", "--input-type=module", "-e", program)
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
@@ -72,12 +85,14 @@ func execute(r *contract.Report, verify bool) error {
 	}
 	for i, res := range results {
 		f := &r.Functions[i]
+		f.Coverage = res.Coverage
 		for j, c := range f.Cases {
 			if j >= len(res.Cases) {
 				break
 			}
 			got := res.Cases[j]
 			f.Cases[j].Status = got.Status
+			f.Cases[j].FailedStep = got.FailedStep
 			f.Cases[j].Actual = got.Actual
 			f.Cases[j].Error = got.Error
 			if got.Status != "passed" {
@@ -85,7 +100,11 @@ func execute(r *contract.Report, verify bool) error {
 				if got.Error != "" {
 					detail = got.Error
 				}
-				r.Problem(f.File, f.Line, fmt.Sprintf("%s%v: %s", f.Name, c.Args, detail))
+				line := f.Line
+				if c.Line != 0 {
+					line = c.Line
+				}
+				r.Problem(f.File, line, fmt.Sprintf("%s%v: %s", f.Name, c.Args, detail))
 			}
 		}
 		if res.Error != "" {

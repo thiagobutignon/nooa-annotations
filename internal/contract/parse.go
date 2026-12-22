@@ -26,28 +26,35 @@ func (r *Report) Problem(file string, line int, msg string) {
 }
 
 type Function struct {
-	File          string `json:"file"`
-	Line          int    `json:"line"`
-	Change        string `json:"change,omitempty"`
-	Name          string `json:"name"`
-	Signature     string `json:"signature"`
-	Description   string `json:"description"`
-	Cases         []Case `json:"cases"`
-	Model         *Model `json:"model,omitempty"`
-	Origin        string `json:"origin"`
-	Alternatives  string `json:"alternatives"`
-	Reason        string `json:"reason"`
-	Source        string `json:"source,omitempty"`
-	Graph         *Graph `json:"graph,omitempty"`
-	ImportVisible *bool  `json:"importVisible,omitempty"`
+	Component     bool      `json:"component,omitempty"`
+	Fixture       string    `json:"fixture,omitempty"`
+	Policy        string    `json:"policy,omitempty"`
+	Coverage      *Coverage `json:"coverage,omitempty"`
+	File          string    `json:"file"`
+	Line          int       `json:"line"`
+	Change        string    `json:"change,omitempty"`
+	Name          string    `json:"name"`
+	Signature     string    `json:"signature"`
+	Description   string    `json:"description"`
+	Cases         []Case    `json:"cases"`
+	Model         *Model    `json:"model,omitempty"`
+	Origin        string    `json:"origin"`
+	Alternatives  string    `json:"alternatives"`
+	Reason        string    `json:"reason"`
+	Source        string    `json:"source,omitempty"`
+	Graph         *Graph    `json:"graph,omitempty"`
+	ImportVisible *bool     `json:"importVisible,omitempty"`
 }
 
 type Case struct {
-	Args     []any  `json:"args"`
-	Expected any    `json:"expected"`
-	Actual   any    `json:"actual,omitempty"`
-	Status   string `json:"status,omitempty"`
-	Error    string `json:"error,omitempty"`
+	FailedStep int    `json:"failedStep,omitempty"`
+	Line       int    `json:"line,omitempty"`
+	Steps      []Step `json:"steps,omitempty"`
+	Args       []any  `json:"args"`
+	Expected   any    `json:"expected"`
+	Actual     any    `json:"actual,omitempty"`
+	Status     string `json:"status,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 type Model struct {
@@ -152,14 +159,16 @@ func splitParams(s string) []string {
 func parse(f *Function, body, after string, partial bool) error {
 	fields := map[string]string{}
 	var tests []string
+	var lines []int
 	inTests := false
-	for _, line := range strings.Split(body, "\n") {
+	for offset, line := range strings.Split(body, "\n") {
 		s := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
 		if s == "" || s == "@nooa" {
 			continue
 		}
-		if inTests && strings.HasPrefix(s, "case(") {
+		if inTests && stepStart.MatchString(s) {
 			tests = append(tests, s)
+			lines = append(lines, f.Line+offset)
 			continue
 		}
 		key, v, ok := strings.Cut(s, ":")
@@ -176,17 +185,18 @@ func parse(f *Function, body, after string, partial bool) error {
 		case "Tests":
 			if v != "" {
 				tests = append(tests, v)
+				lines = append(lines, f.Line+offset)
 			}
 		case "TLC", "TLA+/TLC":
 			if v == "" {
 				return fmt.Errorf("empty TLC rule")
 			}
-		case "Function", "Description", "Origin", "Alternatives", "Reason", "Source":
+		case "Component", "Fixture", "Policy", "Function", "Description", "Origin", "Alternatives", "Reason", "Source":
 		default:
 			return fmt.Errorf("unknown field %q", key)
 		}
 	}
-	for _, key := range []string{"Function", "Description", "Origin", "Alternatives", "Reason"} {
+	for _, key := range []string{"Description", "Origin", "Alternatives", "Reason"} {
 		if fields[key] == "" {
 			return fmt.Errorf("missing %s", key)
 		}
@@ -204,6 +214,17 @@ func parse(f *Function, body, after string, partial bool) error {
 		u, err := url.Parse(f.Source)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 			return fmt.Errorf("expected an HTTPS Source for the library")
+		}
+	}
+	if _, ok := fields["Component"]; ok {
+		return parseComponent(f, fields, tests, lines, after, partial)
+	}
+	if f.Signature == "" {
+		return fmt.Errorf("missing Function or Component")
+	}
+	for _, key := range []string{"Fixture", "Policy"} {
+		if _, ok := fields[key]; ok {
+			return fmt.Errorf("%s requires Component", key)
 		}
 	}
 	m := sig.FindStringSubmatch(f.Signature)

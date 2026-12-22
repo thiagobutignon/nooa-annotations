@@ -60,6 +60,23 @@ try {
   }, reactDiff)
   await panel.getByRole('heading', {name:'loginView'}).waitFor({timeout:3000})
   assert.equal(await panel.locator('.graph .input').count(), 4)
+  assert.equal(await panel.locator('.choices button').count(), 26)
+  await panel.locator('.choices button').nth(15).evaluate(el => el.click())
+  assert.match(await panel.locator('.timeline').innerText(), /E-mail ou senha incorretos/)
+  assert.equal(await panel.locator('.coverage').count(), 0)
+  assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+  const dataTSX = JSON.parse(execFileSync('./dist/nooa', ['scan','--json','--graph','examples/login/Login.tsx']))
+  const component = dataTSX.functions.find(f => f.component)
+  component.cases[2].status = 'failed'
+  component.cases[2].failedStep = 2
+  component.cases[2].error = 'Simulação de erro'
+  component.coverage = {covered: 5, total: 6, missed: [42]}
+  const buffer = Buffer.from(JSON.stringify({...dataTSX, command:'test', trusted:true}))
+  await panel.locator('#report').setInputFiles({name:'report.json', mimeType:'application/json', buffer})
+  await panel.locator('.timeline .failed').waitFor({timeout:3000})
+  assert.match(await panel.locator('.coverage').innerText(), /5\/6.+[\s\S]*L42/)
+  assert.match(await panel.locator('#status').innerText(), /Relatório importado/)
+  assert.equal(await panel.locator('.actions button').count(), 0)
   // Exercise the VS Code webview's static bootstrap with a real CLI payload.
   const data = execFileSync('./dist/nooa', ['scan','--json','--graph','examples/sum.ts'])
   const editor = await context.newPage()

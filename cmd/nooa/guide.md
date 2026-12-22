@@ -32,3 +32,16 @@
      * Reason: Small integers fit in JavaScript's safe range.
      */
     export const sum = (a: number, b: number): number => a + b
+
+For React, place Component: Login above a named zero-argument export.
+Keep Description, Origin, Alternatives and Reason. Write one scenario per
+Tests line, ending in an expectation. Use JSON strings, never credentials.
+For example, render().expectEnabled("Entrar") or
+click("Mostrar senha").expectType("password", "text").
+Fixture: ./fixture.ts provides setup(origin) for API and submit(profile)
+actions. Policy: ./policy.ts includes an independent TLC contract in verify.
+See examples/login/Login.tsx for network mocks, request counts, virtual time,
+accessibility and ARIA snapshots. Components require the app's dev dependencies
+and Chromium. Run nooa test --json --graph on trusted files to inspect steps,
+failedStep (one-based), line, and V8 coverage.missed. A mapped line hit does
+not imply full branch coverage. Preserve tests for unsupported behavior.

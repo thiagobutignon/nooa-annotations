@@ -16,10 +16,15 @@ async function load(file) {
 
 const functions = JSON.parse(readFileSync(0, 'utf8'))
 const results = []
-for (const {file, name, cases, model} of functions) {
+for (const item of functions) {
+  const {file, name, cases, model} = item
   const result = {cases: [], samples: []}
   results.push(result)
   try {
+    if (item.component) {
+      await runComponent(item, result)
+      continue
+    }
     const fn = (await load(file))[name]
     if (typeof fn !== 'function') throw Error('Missing export ' + name)
     for (const {args, expected} of cases) {

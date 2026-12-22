@@ -28,8 +28,16 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci --ignore-scripts
+      - run: ./node_modules/.bin/playwright-core install --with-deps chromium --only-shell
       - run: npm run login:build
       - run: make tlc
       - run: go vet ./...
+      - run: make build
+      - run: node scripts/report.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nooa-report
+          path: dist/nooa-report.json
       - run: TEST_TLC=1 make test
-      - run: make verify
+        if: success() || failure()

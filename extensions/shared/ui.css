@@ -65,3 +65,19 @@ tr.current { background: var(--soft) }
 .actions .verify { background: var(--soft); color: var(--accent) }
 .actions button:hover { filter: brightness(1.12) }
 .graph .error text { fill: var(--bad) }
+
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)); gap: 5px; margin: 12px }
+.choices button { border: 1px solid var(--line); background: var(--card); padding: 6px 0; font: 600 12px system-ui }
+.choices button:not(.passed,.failed) { color: var(--muted) }
+.choices button:hover, .choices button[aria-pressed=true] { border-color: var(--accent); background: var(--soft); outline: 1px solid var(--accent) }
+.choices button.failed { text-decoration: underline wavy; text-underline-offset: 3px }
+.scenarios select { display: block; width: calc(100% - 24px); margin: 12px; padding: 7px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 7px }
+.timeline { list-style: none; margin: 16px; padding: 0 0 0 22px }
+.timeline li { position: relative; border-radius: 7px; border: 1px solid var(--line); background: var(--card); padding: 7px 10px }
+.timeline li + li { margin-top: 12px }
+.timeline li::before { content: ''; position: absolute; top: 50%; left: -23px; margin-top: -5px; border: 2px solid currentColor; background: var(--bg); width: 7px; height: 7px; border-radius: 50%; z-index: 1 }
+.timeline li:not(:last-child)::after { content: ''; position: absolute; top: 50%; left: -18px; height: calc(100% + 14px); border-left: 1px solid var(--muted) }
+.timeline li.failed { border-color: var(--bad) }
+.coverage { font-size: 13px; margin-top: 12px; color: var(--muted) }
+.coverage progress { display: block; width: 100%; margin-top: 5px; height: 8px; accent-color: var(--accent) }
+#status a { color: var(--accent) }

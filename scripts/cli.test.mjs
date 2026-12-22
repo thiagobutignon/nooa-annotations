@@ -32,7 +32,7 @@ test('scan, diagram and execution share one contract', () => {
   assert.equal(run('scan', '-', phone.slice(phone.indexOf('/**'))).functions[0].importVisible, false)
   assert.equal(functions[1].cases[0].args[0], '(213) 373-4253')
   assert.match(run('diagram', 'examples').diagram, /TLC sum · -3..3/)
-  const report = run('test', 'examples')
+  const report = run('test', 'examples/phone.ts')
   assert.ok(report.functions.flatMap(f => f.cases).every(c => c.status === 'passed'))
   assert.equal(report.functions.find(f => f.name === 'isUSPhone').cases[2].actual, false)
 })
@@ -129,7 +129,15 @@ test('a missing explicit JAR is a setup error even when the TypeScript cases pas
 })
 
 test('React TSX runs in the same Node batch as the API scenarios', () => {
-  const {functions} = run('test', 'examples/login')
+  const {functions} = run('test', 'examples')
+  assert.ok(functions.flatMap(f => f.cases).every(c => c.status === 'passed'))
+  const login = functions.find(f => f.component)
+  assert.equal(login.name, 'Login')
+  assert.equal(login.cases.length, 26)
+  assert.ok(login.coverage.covered > 100 && login.coverage.covered <= login.coverage.total)
+  assert.ok(login.cases.some(c => c.actual.includes('HTTP 429')))
+  assert.ok(login.cases.some(c => c.actual.includes('axe · 0')))
+  assert.equal(login.cases[0].steps, undefined)
   const view = functions.find(f => f.name === 'loginView')
   const flow = functions.find(f => f.name === 'loginFlow')
   assert.deepEqual(view.cases.map(c => c.actual), ['active','denied','blocked','error'])
@@ -144,4 +152,53 @@ test('TLC catches a login transition missing from the handwritten cases', {skip:
   assert.equal(f.model.samples, 20)
   assert.equal(f.model.status, 'failed')
   assert.match(f.model.log, /"last", "valid", "blocked"/)
+})
+
+const component = `/**
+ * @nooa
+ * Component: Greeting
+ * Description: Simple React test.
+ * Tests:
+ *   render().expectVisible("Hello (world)")
+ * Origin: ai
+ * Alternatives: A separate spec.
+ * Reason: Keep a small example inline.
+ */
+export function Greeting() {
+  function unused() {
+    console.log('never called')
+  }
+  return <button onClick={unused}>Hello (world)</button>
+}`
+
+test('static component review validates the DSL and does not execute fixtures', () => {
+  const [f] = run('diagram','-',component.replace(' * Tests:', ' * Fixture: ./missing.ts\n * Tests:')).functions
+  assert.equal(f.cases[0].line, 7)
+  assert.equal(f.cases[0].steps[1].args[0], 'Hello (world)')
+  assert.equal(f.cases[0].status, undefined)
+  assert.equal(f.coverage, undefined)
+  assert.deepEqual(f.graph.outputs, ['expectVisible("Hello (world)")'])
+  for (const bad of ['render()', 'click("Hi").repeat(3)', 'render().expectVisible(5)', 'eval("oops").expectAccessible()',
+    'submit("user").expectAccessible()', 'hold("/api/login").expectAccessible()', 'release().expectAccessible()',
+    'render().expectVisible(process.env.X)', 'render().expectVisible("x");alert(1)', 'advance(-1).expectAccessible()']) {
+    run('scan', '-', component.replace('render().expectVisible("Hello (world)")',bad), 1)
+  }
+  for (const bad of ['Fixture: ../fixture.ts', 'Policy: /other.ts', 'TLC: login','Function: greeting(): int']) {
+    run('scan','-',component.replace(' * Tests:', ' * ' + bad + '\n * Tests:'),1)
+  }
+  run('scan','-',component.replace('function Greeting()', 'function Other()'),1)
+})
+
+test('real browser catches a broken assertion and maps an unused handler to the TSX', t => {
+  const dir = mkdtempSync(join(process.cwd(), 'dist', 'react-'))
+  t.after(() => rmSync(dir, {recursive:true, force:true}))
+  const file = join(dir, 'Greeting.tsx')
+  writeFileSync(file, component.replace(' * Origin:', ' *   render().expectDisabled("Hello (world)")\n * Origin:'))
+  const report = run('test', file, undefined, 1)
+  const [f] = report.functions
+  assert.deepEqual(f.cases.map(c => c.status), ['passed','failed'])
+  assert.equal(f.cases[1].failedStep, 2)
+  assert.equal(report.issues[0].line, 7)
+  assert.ok(f.coverage.missed.includes(14), JSON.stringify(f.coverage))
+  assert.equal(f.coverage.total - f.coverage.covered, f.coverage.missed.length)
 })

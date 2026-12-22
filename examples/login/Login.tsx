@@ -55,6 +55,43 @@ function Flow({state}: {state: string}) {
   </aside>
 }
 
+/**
+ * @nooa
+ * Component: Login
+ * Description: Valida o formulário React, a sessão e o fluxo de autenticação no Chromium.
+ * Fixture: ./fixture.ts
+ * Policy: ./policy.ts
+ * Tests:
+ *   render().expectVisible("Boas-vindas!").expectEnabled("Entrar")
+ *   render().expectSnapshot("Entrar", "- button \"Entrar\"")
+ *   render().expectAccessible()
+ *   mobile().expectNoOverflow()
+ *   click("Entrar").expectValidation("email").expectCalls("/api/login", 0)
+ *   submit("badEmail").expectValidation("email")
+ *   submit("missingPassword").expectValidation("password")
+ *   click("Mostrar senha").expectType("password", "text").click("Ocultar senha").expectType("password", "password")
+ *   click("Criar conta").submit("shortPassword").expectValidation("password").expectCalls("/api/register", 0)
+ *   click("Criar conta").click("Entrar").expectVisible("Boas-vindas!")
+ *   mobile().click("Criar conta").submit("newUser").expectVisible("Você entrou!").expectStatus("/api/register", 201)
+ *   click("Criar conta").submit("validUser").expectVisible("Este e-mail já foi cadastrado. Tente entrar.")
+ *   mock("/api/register", 500).click("Criar conta").submit("newUser").expectVisible("Não foi possível criar a conta. Confira os dados.")
+ *   click("Entrar com conta de teste").expectVisible("Conta de demonstração").expectVisible("Sessão ativa")
+ *   submit("validUser").expectVisible("Você entrou!").expectCookie("nooa_session").reload().expectVisible("Você entrou!")
+ *   submit("invalidUser").expectVisible("E-mail ou senha incorretos.").expectStatus("/api/login", 401)
+ *   submit("invalidUser").repeat(3).expectVisible("Bloqueado").expectDisabled("Entrar").expectStatus("/api/login", 429).expectCalls("/api/login", 3)
+ *   submit("invalidUser").repeat(3).expectVisible("Bloqueado").advance(31000).expectEnabled("Entrar").submit("validUser").expectVisible("Você entrou!")
+ *   hold("/api/login").submit("validUser").expectDisabled("Aguarde…").expectVisible("Validando…").release().expectVisible("Você entrou!").expectCalls("/api/login", 1)
+ *   mock("/api/login", 500).submit("validUser").expectVisible("Não foi possível entrar. Tente novamente.")
+ *   offline("/api/login").submit("validUser").expectVisible("Servidor indisponível. Tente novamente.")
+ *   mock("/api/session", 500).expectVisible("Não foi possível consultar a sessão.")
+ *   submit("validUser").expectVisible("Você entrou!").click("Sair da conta").expectVisible("Boas-vindas!").reload().expectStatus("/api/session", 401)
+ *   submit("validUser").expectVisible("Você entrou!").click("Sair da conta").expectVisible("Boas-vindas!").submit("validUser").expectVisible("Você entrou!").expectCalls("/api/login", 2)
+ *   mock("/api/logout", 500).submit("validUser").expectVisible("Você entrou!").click("Sair da conta").expectVisible("Não foi possível sair. Tente novamente.")
+ *   submit("validUser").expectVisible("Você entrou!").advance(901000).expectVisible("Sua sessão expirou. Entre novamente.")
+ * Origin: ai
+ * Alternatives: Testes separados do componente ou cenários declarados junto ao formulário.
+ * Reason: A API local exercita cookies e bloqueio. Respostas simuladas reproduzem falhas e espera de rede.
+ */
 export function Login() {
   const [register, setRegister] = useState(false)
   const [show, setShow] = useState(false)

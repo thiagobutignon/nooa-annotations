@@ -26,11 +26,61 @@ Com Node.js 24, rode `npm ci --ignore-scripts` e `npm run login`. Abra [a tela l
 
 | Arquivo | O que o NOOA executa |
 | --- | --- |
-| [Login.tsx](examples/login/Login.tsx) | Quatro casos da função usada pelo formulário para interpretar o status HTTP |
+| [Login.tsx](examples/login/Login.tsx) | 26 cenários do componente no Chromium e quatro casos da função que interpreta o status HTTP |
 | [policy.ts](examples/login/policy.ts) | Oito casos e a regra `TLC: login` que compara 5 estados × 4 eventos com o modelo |
 | [scenarios.ts](examples/login/scenarios.ts) | Oito cenários das rotas Hono, com credenciais aleatórias e relógio controlado |
 
-Use `./dist/nooa verify examples/login` após instalar as ferramentas. O TLC verifica as transições abstratas de `loginStep`. As rotas, cookies e tempos são exercitados separadamente. Para testar a interface de ponta a ponta com o servidor rodando, configure `CHROME_BIN` para o Chromium ou Chrome for Testing e rode `node scripts/login.mjs`.
+Para executar os testes, siga o [primeiro uso](#primeiro-uso). Você pode deixar a demonstração fechada. Em um workspace confiável, abra `Login.tsx` no VS Code e clique em **▶ Executar casos do arquivo**. O primeiro cenário com erro fica selecionado no gráfico. Clique nos números para inspecionar os outros. **Verificar com TLC** inclui os casos e a política vinculada.
+
+```sh
+./dist/nooa test examples/login/Login.tsx
+./dist/nooa verify examples/login
+./dist/nooa verify --json --graph examples/login > dist/login-report.json
+```
+
+O primeiro comando executa 30 casos. O segundo inclui a API e a política, totalizando 46 casos, além das 20 transições do TLC. O modelo se limita a `loginStep`. Para exercitar também o servidor da demonstração e os arquivos de produção, rode `npm run login` e, em outro terminal, `node scripts/login.mjs`.
+
+### Cenários no próprio componente
+
+Digite `nooa-react` no VS Code ou use um bloco como este acima de um componente exportado por nome, sem props obrigatórias.
+
+```tsx
+/**
+ * @nooa
+ * Component: Greeting
+ * Description: Mostra uma saudação ao clicar.
+ * Tests:
+ *   render().expectEnabled("Olá")
+ *   click("Olá").expectVisible("Boas-vindas!")
+ * Origin: ai
+ * Alternatives: Teste separado com Playwright.
+ * Reason: O comportamento fica junto do componente.
+ */
+export function Greeting() {
+  const [open, setOpen] = React.useState(false)
+  return <button onClick={() => setOpen(true)}>{open ? 'Boas-vindas!' : 'Olá'}</button>
+}
+```
+
+Importe React no arquivo. A CLI usa as dependências do projeto. Para usar em outro app React com `react-dom`, instale `esbuild`, `@testing-library/react`, `@testing-library/dom`, `playwright-core`, `@jridgewell/trace-mapping` e, para acessibilidade, `axe-core`. Instale o Chromium com `npx playwright-core install chromium --only-shell` ou aponte `CHROME_BIN` para seu executável.
+
+Cada linha de `Tests` define um cenário isolado com até 32 passos e uma expectativa final. A CLI compila o componente com esbuild. O React Testing Library monta a árvore em um Chromium controlado pelo Playwright. Cada cenário recebe um contexto de navegador, uma porta local e uma instância nova da API. Use apenas dados fictícios.
+
+| Passos | Comportamento |
+| --- | --- |
+| `render()`, `click("Entrar")`, `reload()` | A montagem inicial é automática. O clique usa o nome acessível exato de um botão. A recarga mantém o contexto |
+| `submit("invalidUser").repeat(3)` | Envia o perfil definido pela fixture três vezes no total. A repetição aceita de 2 a 10 envios |
+| `expectVisible("Texto")`, `expectEnabled("Entrar")`, `expectDisabled("Entrar")` | Verifica texto exato ou estado do botão |
+| `expectValidation("email")`, `expectType("password", "text")` | Verifica o campo pelo ID, incluindo foco e validade nativa no primeiro caso |
+| `mock("/api/login", 500)`, `offline("/api/login")`, `hold("/api/login")`, `release()` | Simula resposta com JSON vazio, falha de rede ou pausa uma requisição até a liberação |
+| `expectStatus("/api/login", 401)`, `expectCalls("/api/login", 1)` | Confere o último status ou conta requisições do navegador pelo caminho |
+| `expectCookie("nooa_session")`, `advance(31000)` | Confere presença, HttpOnly e SameSite Strict. Avança o relógio do navegador e da fixture em milissegundos |
+| `mobile().expectNoOverflow()` | Testa largura de 375 px e ausência de rolagem horizontal |
+| `expectAccessible()`, `expectSnapshot("Entrar", "- button \"Entrar\"")` | Executa axe no estado atual ou compara a representação ARIA do botão |
+
+Para testar uma API, use `Fixture: ./fixture.ts`. A [fixture do login](examples/login/fixture.ts) exporta o caminho opcional `style` e `setup(origin)`, que devolve os métodos opcionais `handle(req, res)`, `ready(page)`, `advance(ms)` e `submit(page, perfil)`. Este último prepara dados efêmeros sem colocar senhas ou tokens nos comentários. `Policy: ./policy.ts` associa uma função com regra TLC ao comando `verify`.
+
+O campo `coverage` mostra quantas linhas do TSX receberam ao menos uma execução em posições mapeadas do V8 e lista as linhas ausentes em `missed`. Uma linha pode conter vários caminhos. Mesmo com todas as linhas exercitadas, uma asserção pode falhar. A cobertura não inclui o servidor nem mede cobertura de ramos. A CLI cobre estes cenários sem precisar de Jest. Mantenha os testes existentes de outros comportamentos até demonstrar cobertura equivalente.
 
 O servidor escuta apenas em loopback. Contas, bloqueios e sessões ficam em memória e são descartados ao reiniciar. A senha é processada com [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) e sal aleatório. A sessão usa um identificador opaco em [cookie HttpOnly e SameSite Strict](https://hono.dev/docs/helpers/cookie), por HTTP local. O exemplo é para desenvolvimento, com dados fictícios. Mantenha senhas e tokens fora dos comentários, que aparecem na CLI e nos diffs.
 
@@ -40,7 +90,7 @@ O Go monta o grafo a partir dos casos. No VS Code, clique em **NOOA · Ver gráf
 
 <img src="docs/sum.png" alt="Gráfico da função sum com a entrada -3, 3 selecionada e saída esperada 0" width="420">
 
-O número no nó TLC indica quantos pares o domínio contém. Em um projeto confiável, use os botões **Executar casos** e **Verificar com TLC** no painel do VS Code. O resultado da verificação aparece no resumo e abaixo da tabela. Uma divergência no modelo gera `model.status = "failed"`. Se faltar o JAR ou o TLC não conseguir concluir, o estado é `"error"` e os resultados dos casos continuam visíveis. No Chrome a leitura é estática.
+O número no nó TLC indica quantos pares o domínio contém. Em um projeto confiável, use os botões **Executar casos** e **Verificar com TLC** no painel do VS Code. O resultado da verificação aparece no resumo e abaixo da tabela. Uma divergência no modelo gera `model.status = "failed"`. Se faltar o JAR ou o TLC não conseguir concluir, o estado é `"error"` e os resultados dos casos continuam visíveis. No Chrome a leitura do diff é estática.
 
 ## Primeiro uso
 
@@ -48,6 +98,7 @@ Em macOS ou Linux com Go 1.24+, Node.js 24, npm e Make, rode na raiz do projeto.
 
 ```sh
 npm ci --ignore-scripts
+npx playwright-core install chromium --only-shell
 make build
 ./dist/nooa scan examples
 ./dist/nooa test examples
@@ -80,7 +131,7 @@ git diff -U30 | ./dist/nooa diff --json -
 | `scan` | Lê os arquivos `.ts`, `.tsx` ou a entrada padrão com `-`. Confere campos, argumentos e exportação |
 | `diff` | Lê um diff unificado pela entrada padrão e separa os lados `before` e `after` |
 | `diagram` | Emite um grafo Mermaid das funções, casos, origens e modelos |
-| `test` | Executa os casos em lote com um único processo Node |
+| `test` | Executa funções em Node e componentes React no Chromium |
 | `verify` | Executa os casos e compara as funções com modelo ao operador TLA+ |
 
 Para economizar tokens, o JSON padrão omite o grafo. Adicione `--graph` a `scan --json`, `diff --json`, `test --json` ou `verify --json` para receber `graph.inputs`, `graph.outputs` e `graph.routes`. A posição de cada entrada segue a ordem dos casos e sua rota aponta para o índice da saída esperada, a partir de zero.
@@ -96,7 +147,7 @@ Em [phone.ts](examples/phone.ts), um telefone canadense e um americano começam 
 - `Origin` aceita `ai`, `human` ou `library <import>`. Use `library` quando a biblioteca fornece a lógica principal, inclusive se a IA escreveu o código de integração.
 - `Alternatives` e `Reason` são obrigatórios. Para bibliotecas, inclua `Source` com HTTPS. O campo `importVisible` indica se a leitura textual encontrou um import direto com aquele caminho no arquivo ou trecho. A autoria é declarada. Encontrar o import também não garante que a função o utiliza.
 - Use um bloco JSDoc com `@nooa` em linha própria acima de `export const nome = (...)` ou `export function nome(...)`. Os casos aceitam escalares JSON dos tipos `int`, `number`, `string` e `boolean`. `int` corresponde a um inteiro seguro do JavaScript. Para casos em linhas diferentes, dispense a vírgula.
-- O leitor reconhece um subconjunto textual de TypeScript. Prefira parâmetros simples e exports nomeados. Strings com exemplos de JSDoc podem gerar falsos positivos. Não há verificação geral de tipos. Para `.ts`, use sintaxe TypeScript que o Node consiga carregar diretamente. A execução de `.tsx` usa o pacote `tsx` instalado no projeto. Separe componentes React do ponto de entrada que acessa o DOM, pois os casos rodam em Node.
+- O leitor reconhece um subconjunto textual de TypeScript. Prefira parâmetros simples e exports nomeados. Strings com exemplos de JSDoc podem gerar falsos positivos. Não há verificação geral de tipos. Para `.ts`, use sintaxe TypeScript que o Node consiga carregar diretamente. Funções anotadas em `.tsx` usam o pacote `tsx` instalado no projeto e precisam ser importáveis em Node. Componentes usam o navegador.
 
 ## O que o TLC verifica
 
@@ -140,7 +191,7 @@ Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA · Ver gráfico** par
 
 Extraia `nooa-chrome.zip`. Em `chrome://extensions`, ative o modo do desenvolvedor e use **Carregar sem compactação**. Se compilou com `make build`, selecione diretamente `extensions/chrome`. Abra um PR em github.com e clique no ícone do NOOA.
 
-O [painel lateral](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) lê o `.diff` usando a sessão do GitHub e executa o parser Go em WebAssembly localmente. A extensão pede acesso ao GitHub e ao host de redirecionamento do diff. O código do PR nunca é importado. A comparação cobre blocos completos visíveis nos trechos recebidos. Se faltar contexto, o diff for privado ou a sessão impedir a leitura, cole a saída de `git diff -U30 origin/main...HEAD`. Confira os resultados da execução na aba **Checks** do PR.
+O [painel lateral](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) lê o `.diff` usando a sessão do GitHub e executa o parser Go em WebAssembly localmente. A extensão pede acesso ao GitHub e ao host de redirecionamento do diff. O código do PR nunca é importado. A comparação cobre blocos completos visíveis nos trechos recebidos. Se faltar contexto, o diff for privado ou a sessão impedir a leitura, cole a saída de `git diff -U30 origin/main...HEAD`. Na aba **Checks** do PR, abra o resumo da execução e baixe o artefato `nooa-report`. Extraia o JSON e clique em **Abrir relatório** na extensão. O painel mostra o resultado importado em separado, sem atestar que pertence à revisão ativa. Compare a revisão informada com a execução do GitHub. Para voltar ao diff, clique em **Ler PR ativo**.
 
 <img src="docs/chrome.png" alt="Painel NOOA mostrando os cinco casos de telefone e a biblioteca escolhida em um PR simulado" width="360">
 

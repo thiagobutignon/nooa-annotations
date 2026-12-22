@@ -19,7 +19,7 @@ button svg,.input svg {width:19px;height:19px;stroke-width:1.85}
 .input {border:1px solid #dcdde7;border-radius:12px;height:53px;display:flex;align-items:center;gap:12px;padding:0 15px;color:#83869a;box-shadow:0 2px 4px #26254105}
 .input:focus-within {border-color:var(--purple);box-shadow:0 0 0 3px #5542df15}
 input {border:0;outline:0;width:0;flex:1;color:#16172a;min-height:40px}
-input::placeholder {color:#8b8da1}
+input::placeholder {color:var(--muted)}
 .input button {height:40px; width:30px}
 .primary,.secondary {width:100%; min-height:52px;border-radius:12px}
 .primary {color:white;background:var(--purple);margin-top:25px;box-shadow:0 4px 9px #5542df24}
@@ -27,7 +27,7 @@ input::placeholder {color:#8b8da1}
 .secondary {border:1px solid #dcdde7}
 .secondary svg {color:var(--purple);width:16px;fill:#5542df18}
 .secondary:hover {background:#f8f7ff}
-.or {display:flex;align-items:center;gap:15px;margin:18px 0;color:#84889a;font-size:13px}
+.or {display:flex;align-items:center;gap:15px;margin:18px 0;color:var(--muted);font-size:13px}
 .or:before,.or:after {content:'';flex:1;height:1px;background:#e7e8ef}
 .switch {font-size:14px;text-align:center;color:var(--muted);margin-top:25px}
 .switch button {color:var(--purple);margin-left:3px}

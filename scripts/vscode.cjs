@@ -22,6 +22,8 @@ exports.run = async () => {
   const react = await vscode.workspace.openTextDocument(path.resolve(__dirname, '../examples/login/Login.tsx'))
   const reactLenses = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', react.uri)
   assert.ok(reactLenses.some(lens => lens.command?.title.includes('4 casos')))
+  assert.ok(reactLenses.some(lens => lens.command?.title.includes('26 cenários React')))
+  assert.ok(reactLenses.some(lens => lens.command?.command === 'nooa.verify'))
   await vscode.commands.executeCommand('nooa.test', react.uri)
   assert.equal(vscode.languages.getDiagnostics(react.uri).filter(d => d.source === 'nooa').length, 0)
   console.log('VS Code: React TSX, CodeLens, test and panel passed')
