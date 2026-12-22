@@ -104,3 +104,26 @@ test('explicit custom modules still work', {skip: !process.env.TEST_TLC}, t => {
   writeFileSync(join(file, '..', 'Custom.tla'), '---- MODULE Custom ----\nEXTENDS Integers\nExpected(a, b) == a + b\n====\n')
   assert.equal(run('verify', file).functions[0].model.samples, 25)
 })
+
+test('verify from the editor file directory locates tools at the Git root', {skip: !process.env.TEST_TLC}, () => {
+  const env = {...process.env}
+  delete env.TLA2TOOLS_JAR
+  // Do not inherit the local Java path that Make adds to PATH.
+  env.PATH = env.PATH.split(':').filter(dir => !dir.endsWith('/.tools/jre/Contents/Home/bin')).join(':')
+  const file = join(process.cwd(), 'examples', 'sum.ts')
+  const result = spawnSync('../dist/nooa', ['verify', '--json', file], {cwd: 'examples', env, encoding: 'utf8'})
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  const [f] = JSON.parse(result.stdout).functions
+  assert.equal(f.model.status, 'passed')
+  assert.equal(f.model.samples, 49)
+})
+
+test('a missing explicit JAR is a setup error even when the TypeScript cases pass', () => {
+  const env = {...process.env, TLA2TOOLS_JAR: 'missing-jar-for-test.jar'}
+  const result = spawnSync('../dist/nooa', ['verify', '--json', 'sum.ts'], {cwd:'examples', env, encoding:'utf8'})
+  assert.equal(result.status, 1)
+  const report = JSON.parse(result.stdout)
+  assert.match(report.issues[0].message, /TLA2TOOLS_JAR/)
+  assert.equal(report.functions[0].model.status, 'error')
+  assert.ok(report.functions[0].cases.every(c => c.status === 'passed'))
+})

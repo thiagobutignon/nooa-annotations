@@ -96,7 +96,7 @@ func execute(r *contract.Report, verify bool) error {
 			return fmt.Errorf("incomplete case results")
 		}
 		if verify && f.Model != nil {
-			f.Model.Status = "failed"
+			f.Model.Status = "error"
 			if err := checkModel(*f, res.Samples); err != nil {
 				r.Problem(f.File, f.Line, err.Error())
 			} else {
@@ -109,18 +109,75 @@ func execute(r *contract.Report, verify bool) error {
 
 var moduleName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
+// A standalone editor starts the CLI beside the file. Keep the original
+// Node working directory, but also look for tools at the nearest Git root.
+// A .git file marks the boundary in linked worktrees.
+func toolDirs(file string) ([]string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	dirs := []string{filepath.Join(cwd, ".tools")}
+	source, err := filepath.Abs(file)
+	if err != nil {
+		return nil, err
+	}
+	for dir := filepath.Dir(source); ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			if dir != cwd {
+				dirs = append(dirs, filepath.Join(dir, ".tools"))
+			}
+			break
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	return dirs, nil
+}
+
+func tlcTools(file string) (string, string, error) {
+	dirs, err := toolDirs(file)
+	if err != nil {
+		return "", "", err
+	}
+	jar := os.Getenv("TLA2TOOLS_JAR")
+	java := ""
+	for _, dir := range dirs {
+		if jar == "" {
+			path := filepath.Join(dir, "tla2tools.jar")
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+				jar = path
+			}
+		}
+		if java == "" {
+			path := filepath.Join(dir, "jre", "Contents", "Home", "bin", "java")
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+				java = path
+			}
+		}
+	}
+	if jar == "" {
+		return "", "", fmt.Errorf("TLC unavailable: run make tlc at the project root or set TLA2TOOLS_JAR")
+	}
+	jar, err = filepath.Abs(jar)
+	if err != nil {
+		return "", "", err
+	}
+	if info, err := os.Stat(jar); err != nil || !info.Mode().IsRegular() {
+		return "", "", fmt.Errorf("TLC unavailable: check TLA2TOOLS_JAR (%s)", jar)
+	}
+	if java == "" {
+		java = "java"
+	}
+	return jar, java, nil
+}
+
 func checkModel(f contract.Function, samples [][3]int) error {
 	m := f.Model
-	jar := os.Getenv("TLA2TOOLS_JAR")
-	if jar == "" {
-		jar = ".tools/tla2tools.jar"
-	}
-	jar, err := filepath.Abs(jar)
+	jar, java, err := tlcTools(f.File)
 	if err != nil {
 		return err
-	}
-	if _, err = os.Stat(jar); err != nil {
-		return fmt.Errorf("set TLA2TOOLS_JAR: %w", err)
 	}
 	// Built-in rules fit directly inside the temporary TLC harness.
 	preamble := "EXTENDS Integers\nExpected(a, b) == " + m.Expected()
@@ -168,18 +225,16 @@ Conforms == sample[3] = Expected(sample[1], sample[2])
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	java := "java"
-	if local, err := filepath.Abs(".tools/jre/Contents/Home/bin/java"); err == nil {
-		if _, err := os.Stat(local); err == nil {
-			java = local
-		}
-	}
 	cmd := exec.CommandContext(ctx, java, "-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC", "-workers", "1", "NooaCheck")
 	cmd.Dir = dir
 	log, err := cmd.CombinedOutput()
 	m.Log = string(log)
 	if err != nil {
-		return fmt.Errorf("TLC %s: %w", m.Label(), err)
+		if strings.Contains(m.Log, "Invariant Conforms is violated") {
+			m.Status = "failed"
+			return fmt.Errorf("TLC %s: invariant violated (see TLC log)", m.Label())
+		}
+		return fmt.Errorf("TLC %s: verification could not complete: %w", m.Label(), err)
 	}
 	if !strings.Contains(m.Log, "Model checking completed. No error has been found") {
 		return fmt.Errorf("TLC did not report a successful check")

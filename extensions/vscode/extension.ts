@@ -69,7 +69,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
   })
 
-  async function show(action: Action, uri?: vscode.Uri, line?: number) {
+  async function show(action: Action, uri?: vscode.Uri, line?: number, current?: vscode.WebviewPanel) {
     try {
       const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document
       if (!doc || doc.uri.scheme !== 'file' || !doc.fileName.endsWith('.ts')) throw Error('Abra um arquivo .ts.')
@@ -82,11 +82,25 @@ export function activate(context: vscode.ExtensionContext) {
         () => run(doc, action))
       if (doc.version !== version) throw Error('O documento mudou. Execute novamente.')
       mark(doc, report)
-      const panel = vscode.window.createWebviewPanel('nooa', 'NOOA · ' + action, vscode.ViewColumn.Beside,
+      const panel = current ?? vscode.window.createWebviewPanel('nooa', 'NOOA · ' + action, vscode.ViewColumn.Beside,
         {enableScripts: true, localResourceRoots: [assets]})
+      panel.title = 'NOOA · ' + action
       const web = panel.webview
+      if (!current) {
+        let running = false
+        // Only allow the two explicit actions on this panel's original document.
+        web.onDidReceiveMessage(async message => {
+          if (running || (message !== 'test' && message !== 'verify')) return
+          running = true
+          try {
+            await show(message, doc.uri, line, panel)
+          } finally {
+            running = false
+          }
+        })
+      }
       const url = (file: string) => web.asWebviewUri(vscode.Uri.joinPath(assets, file))
-      const data = Buffer.from(JSON.stringify({...report, focusLine: line, file: doc.fileName.split('/').pop()})).toString('base64')
+      const data = Buffer.from(JSON.stringify({...report, trusted: vscode.workspace.isTrusted, focusLine: line, file: doc.fileName.split('/').pop()})).toString('base64')
       web.html = `<!doctype html><html lang="pt-BR"><head>
         <meta charset="UTF-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource}; script-src ${web.cspSource};">

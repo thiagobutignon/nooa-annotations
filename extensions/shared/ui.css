@@ -61,3 +61,7 @@ tr.current { background: var(--soft) }
   article { padding: 12px }
   .graph { margin-inline: -6px }
 }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px }
+.actions .verify { background: var(--soft); color: var(--accent) }
+.actions button:hover { filter: brightness(1.12) }
+.graph .error text { fill: var(--bad) }

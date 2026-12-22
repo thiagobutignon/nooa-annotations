@@ -36,6 +36,7 @@ try {
   }
   assert.equal(await panel.locator('h2').innerText(), 'isUSPhone')
   assert.equal(await panel.locator('tbody tr').count(), 5)
+  assert.equal(await panel.locator('.actions button').count(), 0)
   assert.match(await panel.locator('article').innerText(), /libphonenumber-js/)
   assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   if (process.env.SCREENSHOT) await panel.screenshot({path: process.env.SCREENSHOT, fullPage:true})
@@ -54,10 +55,18 @@ try {
   const data = execFileSync('./dist/nooa', ['scan','--json','--graph','examples/sum.ts'])
   const editor = await context.newPage()
   await editor.setViewportSize({width: 510, height: 900})
-  await editor.setContent('<main data-report="' + data.toString('base64') + '"></main>')
+  const payload = Buffer.from(JSON.stringify({...JSON.parse(data), trusted: true})).toString('base64')
+  await editor.setContent('<main data-report="' + payload + '"></main>')
+  await editor.evaluate(() => {
+    window.actions = []
+    window.acquireVsCodeApi = () => ({postMessage: action => window.actions.push(action)})
+  })
   await editor.addStyleTag({path:'extensions/vscode/ui/ui.css'})
   await editor.addScriptTag({path:'extensions/vscode/ui/ui.js'})
   assert.equal(await editor.locator('.model text').textContent(), 'TLC · 49')
+  await editor.locator('.actions .test').click()
+  await editor.locator('.actions .verify').click()
+  assert.deepEqual(await editor.evaluate(() => window.actions), ['test','verify'])
   await editor.locator('.input').nth(1).press('Enter')
   assert.equal(await editor.locator('output').innerText(), 'sum(-3,3) → 0')
   assert.equal(await editor.locator('.result.active text').textContent(), '0')

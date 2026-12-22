@@ -161,7 +161,7 @@ func run(args []string) int {
 				}
 				if m := f.Model; m != nil && m.Status != "" {
 					fmt.Printf("  TLC %s · %d samples\n", m.Status, m.Samples)
-					if m.Status == "failed" {
+					if m.Status != "passed" && m.Log != "" {
 						fmt.Fprintln(os.Stderr, m.Log)
 					}
 				}

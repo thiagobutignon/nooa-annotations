@@ -3,7 +3,7 @@
   "displayName": "NOOA Annotations",
   "description": "Visualize contratos, casos, origem e modelos TLA+ em funções TypeScript.",
   "publisher": "thiagobutignon",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "engines": { "vscode": "^1.90.0" },
   "repository": { "type": "git", "url": "https://github.com/thiagobutignon/nooa-annotations.git" },
   "main": "./out/extension.js",

@@ -106,7 +106,7 @@ function card(f) {
   const box = el('article')
   const top = el('div', 'row')
   const file = f.file === '-' ? '' : f.file.split('/').pop()
-  const loc = el('span', 'path', file + ' · L' + f.line)
+  const loc = el('span', 'path', (file ? file + ' · ' : '') + 'L' + f.line)
   loc.title = f.file
   top.append(loc)
   if (f.change) top.append(el('b', 'pill ' + f.change, f.change === 'before' ? 'Antes' : 'Depois'))
@@ -127,7 +127,11 @@ function card(f) {
   box.append(caseGraph(f, Array.from(body.rows)), cases)
   const m = f.model
   if (m) {
-    const status = m.status === 'passed' ? '✓ ' + m.samples + ' pares' : m.status === 'failed' ? '✕ falhou' : 'sem execução'
+    const status = {
+      passed: '✓ ' + m.samples + ' pares verificados',
+      failed: '✕ divergência no modelo',
+      error: 'verificação não concluída'
+    }[m.status] || 'sem execução'
     box.append(field('TLA+ / TLC', (m.rule || m.path) + '  [' + m.min + '..' + m.max + '] · ' + status))
     if (m.log) {
       const log = el('details')
@@ -157,8 +161,26 @@ function render(report, subtitle) {
   const ran = report.command === 'test' || report.command === 'verify'
   const count = items.reduce((n, f) => n + f.cases.length, 0)
   const passed = items.flatMap(f => f.cases).filter(c => c.status === 'passed').length
-  const message = ran ? passed + '/' + count + ' casos aprovados' : 'Leitura estática · sem execução'
+  let message = ran ? passed + '/' + count + ' casos aprovados' : 'Leitura estática · sem execução'
+  const models = items.map(f => f.model).filter(Boolean)
+  if (report.command === 'verify' && models.length) {
+    const verified = models.filter(m => m.status === 'passed')
+    const pairs = verified.reduce((n, m) => n + m.samples, 0)
+    message += ' · TLC ' + (verified.length === models.length ? '✓ ' + pairs + ' pares verificados'
+      : models.some(m => m.status === 'failed') ? '✕ divergência' : 'incompleto')
+  }
   root.append(el('div', 'summary', message))
+  if (report.trusted && typeof acquireVsCodeApi === 'function' && items.length) {
+    const editor = acquireVsCodeApi()
+    const actions = el('div', 'actions')
+    for (const action of models.length ? ['test', 'verify'] : ['test']) {
+      const button = el('button', action, action === 'test' ? '▶ Executar casos' : 'Verificar com TLC')
+      button.title = 'Executar no arquivo salvo'
+      button.addEventListener('click', () => editor.postMessage(action))
+      actions.append(button)
+    }
+    header.append(actions)
+  }
   for (const e of issues) root.append(el('div', 'issue', e.file + ':' + e.line + ' · ' + e.message))
   if (!items.length && !issues.length) root.append(el('p', 'empty', 'Nenhuma anotação @nooa completa encontrada.'))
   for (const f of items) {

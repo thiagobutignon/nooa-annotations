@@ -24,7 +24,7 @@ O Go monta o grafo a partir dos casos. No VS Code, clique em **NOOA · Ver gráf
 
 <img src="docs/sum.png" alt="Gráfico da função sum com a entrada -3, 3 selecionada e saída esperada 0" width="420">
 
-O número no nó TLC indica quantos pares o domínio contém. O resultado da verificação aparece abaixo da tabela depois de executar **Verificar com TLC** no VS Code. No Chrome a leitura é estática.
+O número no nó TLC indica quantos pares o domínio contém. Em um projeto confiável, use os botões **Executar casos** e **Verificar com TLC** no painel do VS Code. O resultado da verificação aparece no resumo e abaixo da tabela. Uma divergência no modelo gera `model.status = "failed"`. Se faltar o JAR ou o TLC não conseguir concluir, o estado é `"error"` e os resultados dos casos continuam visíveis. No Chrome a leitura é estática.
 
 ## Primeiro uso
 
@@ -118,7 +118,7 @@ Nesta versão o modelo aceita duas entradas `int`, resultado inteiro entre −21
 
 Instale o arquivo `.vsix` da [versão publicada](https://github.com/thiagobutignon/nooa-annotations/releases/latest) em **Extensions → Install from VSIX**. Para gerar o pacote na arquitetura local, rode `make package`. O VSIX inclui o binário Go.
 
-Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA · Ver gráfico** para ver o contrato ou em **Executar casos do arquivo**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR na raiz do workspace em `.tools/tla2tools.jar` ou use `TLA2TOOLS_JAR`.
+Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA · Ver gráfico** para ver o contrato ou em **Executar casos do arquivo**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR em `.tools/tla2tools.jar`. A CLI procura as ferramentas na pasta de execução e na raiz do repositório do arquivo, inclusive ao abrir um `.ts` avulso. O caminho explícito em `TLA2TOOLS_JAR` tem prioridade.
 
 ### Chrome e GitHub
 
