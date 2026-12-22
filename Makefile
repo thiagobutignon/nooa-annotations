@@ -2,7 +2,7 @@ export PATH := $(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/jre/Contents/Home/bin:$(
 GO := go
 TARGET := $(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH | sed s/amd64/x64/)
 
-.PHONY: build cli extensions test verify package
+.PHONY: build cli extensions test verify package package-chrome package-windows
 build: cli extensions
 
 cli:
@@ -27,9 +27,15 @@ test: build
 verify: cli
 	./dist/nooa verify examples
 
-package: build
+package-chrome: build
+	rm -f dist/nooa-chrome.zip
+	cd extensions/chrome && zip -qX ../../dist/nooa-chrome.zip manifest.json background.js panel.js panel.html nooa.wasm wasm_exec.js GO-LICENSE ui/ui.js ui/ui.css
+
+package-windows: package-chrome
+	sh scripts/package-windows.sh
+
+package: package-chrome
 	cd extensions/vscode && ../../node_modules/.bin/vsce package --target $(TARGET) --no-dependencies --allow-missing-repository --skip-license --out ../../dist/nooa-$(TARGET).vsix
-	cd extensions/chrome && zip -qr ../../dist/nooa-chrome.zip manifest.json *.js *.html *.wasm GO-LICENSE ui
 	cp extensions/chrome/GO-LICENSE dist/
 	cd dist && COPYFILE_DISABLE=1 tar -czf nooa-$(TARGET).tar.gz nooa GO-LICENSE
 	cd dist && shasum -a 256 nooa-$(TARGET).tar.gz nooa-$(TARGET).vsix nooa-chrome.zip > SHA256SUMS

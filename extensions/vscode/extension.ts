@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { execFile } from 'node:child_process'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 
 const suites = {unit:'Unitários', integration:'Integração', e2e:'E2E', all:'Todos'}
 type Suite = keyof typeof suites
@@ -13,7 +13,7 @@ interface Report {
 
 export function activate(context: vscode.ExtensionContext) {
   const diagnostics = vscode.languages.createDiagnosticCollection('nooa')
-  const exe = context.asAbsolutePath('bin/nooa')
+  const exe = context.asAbsolutePath(process.platform === 'win32' ? 'bin/nooa.exe' : 'bin/nooa')
   const assets = vscode.Uri.joinPath(context.extensionUri, 'ui')
 
   function run(doc: vscode.TextDocument, action: Action, token?: vscode.CancellationToken, coverage = false) {
@@ -21,7 +21,7 @@ export function activate(context: vscode.ExtensionContext) {
     return new Promise<Report>((resolve, reject) => {
       const command = action === 'scan' || action === 'verify' ? [action] : ['test', '--' + action]
       const args = [...command, ...(coverage ? ['--coverage'] : []), '--json', ...(token ? [] : ['--graph']), action === 'scan' ? '-' : doc.fileName]
-      const child = execFile(exe, args, { cwd: dir, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const child = execFile(exe, args, { cwd: dir, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
         cancel?.dispose()
         if (token?.isCancellationRequested) return resolve({functions: [], issues: []})
         if (error && error.code !== 1) return reject(error)
@@ -124,7 +124,7 @@ export function activate(context: vscode.ExtensionContext) {
         })
       }
       const url = (file: string) => web.asWebviewUri(vscode.Uri.joinPath(assets, file))
-      const data = Buffer.from(JSON.stringify({...report, trusted: vscode.workspace.isTrusted, focusLine: line, file: doc.fileName.split('/').pop()})).toString('base64')
+      const data = Buffer.from(JSON.stringify({...report, trusted: vscode.workspace.isTrusted, focusLine: line, file: basename(doc.fileName)})).toString('base64')
       web.html = `<!doctype html><html lang="pt-BR"><head>
         <meta charset="UTF-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource}; script-src ${web.cspSource};">

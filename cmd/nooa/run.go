@@ -80,24 +80,26 @@ func runBatch(r *contract.Report, verify bool, files []string, response *batchRe
 	if len(files) > 0 {
 		program = coverageRunner + "\n" + program
 	}
+	// Avoid Windows command-line length limits and keep results separate
+	// from application logs without inheriting Unix file descriptors.
+	script := filepath.Join(work, "runner.mjs")
+	if err := os.WriteFile(script, []byte(program), 0600); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "--input-type=module", "-e", program)
+	cmd := exec.CommandContext(ctx, "node", script)
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	output, err := os.Create(filepath.Join(work, "results.json"))
-	if err != nil {
-		return err
-	}
-	defer output.Close()
-	cmd.ExtraFiles = []*os.File{output}
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("TypeScript runner: %w", err)
 	}
-	if _, err := output.Seek(0, 0); err != nil {
-		return err
+	output, err := os.Open(filepath.Join(work, "results.json"))
+	if err != nil {
+		return fmt.Errorf("runner output: %w", err)
 	}
+	defer output.Close()
 	if err := json.NewDecoder(output).Decode(response); err != nil {
 		return fmt.Errorf("runner output: %w", err)
 	}

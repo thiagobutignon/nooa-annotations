@@ -214,7 +214,7 @@ function coveragePanel(coverage) {
 function card(f) {
   const box = el('article')
   const top = el('div', 'row')
-  const file = f.file === '-' ? '' : f.file.split('/').pop()
+  const file = f.file === '-' ? '' : f.file.split(/[\\/]/).pop()
   const loc = el('span', 'path', (file ? file + ' · ' : '') + 'L' + f.line)
   loc.title = f.file
   top.append(loc)

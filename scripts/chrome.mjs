@@ -5,7 +5,9 @@ import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 
-const ext = resolve('extensions/chrome')
+const ext = resolve(process.env.NOOA_CHROME_DIR ?? 'extensions/chrome')
+const editorDir = resolve(process.env.NOOA_VSCODE_DIR ?? 'extensions/vscode')
+const cli = resolve(editorDir, 'bin', process.platform === 'win32' ? 'nooa.exe' : 'nooa')
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROME_BIN,
   channel: 'chromium', headless: true,
@@ -65,7 +67,8 @@ try {
   assert.match(await panel.locator('.timeline').innerText(), /E-mail ou senha incorretos/)
   assert.equal(await panel.locator('.coverage').count(), 0)
   assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
-  const dataTSX = JSON.parse(execFileSync('./dist/nooa', ['scan','--json','--graph','examples/login/Login.tsx']))
+  const dataTSX = JSON.parse(execFileSync(cli, ['scan','--json','--graph','examples/login/Login.tsx']))
+  dataTSX.functions[0].file = 'C:\\Meu projeto\\Login.tsx'
   const component = dataTSX.functions.find(f => f.component)
   assert.equal(await panel.locator('.elapsed').count(), 0)
   dataTSX.durationMs = 4321
@@ -81,6 +84,7 @@ try {
   const buffer = Buffer.from(JSON.stringify({...dataTSX, command:'test', trusted:true}))
   await panel.locator('#report').setInputFiles({name:'report.json', mimeType:'application/json', buffer})
   await panel.locator('.timeline .failed').waitFor({timeout:3000})
+  assert.match(await panel.locator('article .path').first().innerText(), /^Login\.tsx · L/)
   assert.match(await panel.locator('.coverage').innerText(), /5\/6.+[\s\S]*L42/)
   assert.match(await panel.locator('#status').innerText(), /Relatório importado/)
   assert.match(await panel.locator('.summary').innerText(), /Total 4,32 s/)
@@ -89,7 +93,7 @@ try {
   assert.match(await panel.locator('.scenarios output').innerText(), /1,23 s/)
   assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   assert.equal(await panel.locator('.actions button').count(), 0)
-  const measured = execFileSync('./dist/nooa', ['test','--coverage','--json','--graph','examples/sum.ts'])
+  const measured = execFileSync(cli, ['test','--coverage','--json','--graph','examples/sum.ts'])
   await panel.locator('#report').setInputFiles({name:'measured.json', mimeType:'application/json', buffer:measured})
   await panel.locator('.metric-grid').waitFor({timeout:3000})
   assert.equal(await panel.locator('.metric-grid strong').count(), 4)
@@ -98,7 +102,7 @@ try {
   assert.match(await panel.locator('.suite-results').innerText(), /Unitários · 3\/3/)
   assert.equal(await panel.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   // Exercise the VS Code webview's static bootstrap with a real CLI payload.
-  const data = execFileSync('./dist/nooa', ['scan','--json','--graph','examples/sum.ts'])
+  const data = execFileSync(cli, ['scan','--json','--graph','examples/sum.ts'])
   const editor = await context.newPage()
   await editor.setViewportSize({width: 510, height: 900})
   const payload = Buffer.from(JSON.stringify({...JSON.parse(data), trusted: true})).toString('base64')
@@ -107,8 +111,8 @@ try {
     window.actions = []
     window.acquireVsCodeApi = () => ({postMessage: action => window.actions.push(action)})
   })
-  await editor.addStyleTag({path:'extensions/vscode/ui/ui.css'})
-  await editor.addScriptTag({path:'extensions/vscode/ui/ui.js'})
+  await editor.addStyleTag({path:resolve(editorDir, 'ui/ui.css')})
+  await editor.addScriptTag({path:resolve(editorDir, 'ui/ui.js')})
   assert.equal(await editor.locator('.model text').textContent(), 'TLC · 49')
   await editor.locator('.actions .unit').click()
   await editor.evaluate(() => window.postMessage({type:'progress', ms:1250}, '*'))

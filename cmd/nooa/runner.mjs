@@ -1,5 +1,4 @@
-// One process per batch. Protocol messages go to a separate descriptor so
-// application logs cannot corrupt the CLI's JSON output.
+// One process per batch, in a private temporary directory created by Go.
 import {createRequire} from 'node:module'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -17,12 +16,13 @@ async function load(file) {
 // Monotonic host clock, unaffected by a scenario advancing browser time.
 const elapsed = start => Math.round((performance.now() - start) * 1000) / 1000
 const {functions, files} = JSON.parse(readFileSync(0, 'utf8'))
+const resultFile = new URL('./results.json', import.meta.url)
 let meter
 if (files?.length) {
   try {
     meter = instrument(files)
   } catch (error) {
-    writeFileSync(3, JSON.stringify({error:error.message}))
+    writeFileSync(resultFile, JSON.stringify({error:error.message}))
     process.exit(0)
   }
 }
@@ -90,4 +90,4 @@ for (const {fn, model, result} of checks) {
     result.durationMs += elapsed(start)
   }
 }
-writeFileSync(3, JSON.stringify({results, coverage}))
+writeFileSync(resultFile, JSON.stringify({results, coverage}))

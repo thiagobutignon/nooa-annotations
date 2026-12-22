@@ -218,6 +218,14 @@ Para as regras aritméticas, o modelo aceita duas entradas `int`, resultado inte
 
 ## Extensões
 
+### Windows
+
+Baixe o artefato `nooa-windows` de uma execução de **Windows extensions** na aba **Actions** e extraia o ZIP. No VS Code, consulte a arquitetura em **Ajuda → Sobre**. Em **Extensões → … → Instalar do VSIX**, escolha `nooa-win32-x64.vsix` para x64 ou `nooa-win32-arm64.vsix` para ARM64. Recarregue a janela se solicitado. Para executar os casos, instale Node.js 24 e reabra o VS Code.
+
+Para o Chrome, extraia também `nooa-chrome.zip` em uma pasta permanente. Em `chrome://extensions`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione a pasta que contém `manifest.json`. O mesmo pacote funciona em x64 e ARM64.
+
+Para gerar esses arquivos no macOS ou Linux, rode `npm ci --ignore-scripts` e `make package-windows`. Os dois VSIX, o ZIP do Chrome e `SHA256SUMS` ficam em `dist/windows/`.
+
 ### VS Code
 
 Instale o arquivo `.vsix` da [versão publicada](https://github.com/thiagobutignon/nooa-annotations/releases/latest) em **Extensions → Install from VSIX**. Para gerar o pacote na arquitetura local, rode `make package`. O VSIX inclui o binário Go.
