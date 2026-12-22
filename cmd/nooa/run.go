@@ -1,0 +1,183 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/thiagobutignon/nooa-annotations/internal/contract"
+)
+
+//go:embed runner.mjs
+var runner string
+
+type outcome struct {
+	Cases []struct {
+		Actual any
+		Status string
+		Error  string
+	}
+	Samples [][3]int
+	Error   string
+}
+
+func execute(r *contract.Report, verify bool) error {
+	work, err := os.MkdirTemp("", "nooa-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	batch := append([]contract.Function(nil), r.Functions...)
+	if !verify {
+		for i := range batch {
+			batch[i].Model = nil
+		}
+	}
+	data, err := json.Marshal(batch)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", "--input-type=module", "-e", runner)
+	cmd.Stdin = bytes.NewReader(data)
+	cmd.Stdout = os.Stderr
+	cmd.Stderr = os.Stderr
+	output, err := os.Create(filepath.Join(work, "results.json"))
+	if err != nil {
+		return err
+	}
+	defer output.Close()
+	cmd.ExtraFiles = []*os.File{output}
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("TypeScript runner: %w", err)
+	}
+	if _, err := output.Seek(0, 0); err != nil {
+		return err
+	}
+	var results []outcome
+	if err := json.NewDecoder(output).Decode(&results); err != nil {
+		return fmt.Errorf("runner output: %w", err)
+	}
+	if len(results) != len(batch) {
+		return fmt.Errorf("incomplete runner output")
+	}
+	for i, res := range results {
+		f := &r.Functions[i]
+		for j, c := range f.Cases {
+			if j >= len(res.Cases) {
+				break
+			}
+			got := res.Cases[j]
+			f.Cases[j].Status = got.Status
+			f.Cases[j].Actual = got.Actual
+			f.Cases[j].Error = got.Error
+			if got.Status != "passed" {
+				detail := fmt.Sprintf("expected %v, got %v", c.Expected, got.Actual)
+				if got.Error != "" {
+					detail = got.Error
+				}
+				r.Problem(f.File, f.Line, fmt.Sprintf("%s%v: %s", f.Name, c.Args, detail))
+			}
+		}
+		if res.Error != "" {
+			r.Problem(f.File, f.Line, res.Error)
+			continue
+		}
+		if len(res.Cases) != len(f.Cases) {
+			return fmt.Errorf("incomplete case results")
+		}
+		if verify && f.Model != nil {
+			f.Model.Status = "failed"
+			if err := checkModel(*f, res.Samples); err != nil {
+				r.Problem(f.File, f.Line, err.Error())
+			} else {
+				f.Model.Status = "passed"
+			}
+		}
+	}
+	return nil
+}
+
+var moduleName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+
+func checkModel(f contract.Function, samples [][3]int) error {
+	m := f.Model
+	jar := os.Getenv("TLA2TOOLS_JAR")
+	if jar == "" {
+		jar = ".tools/tla2tools.jar"
+	}
+	jar, err := filepath.Abs(jar)
+	if err != nil {
+		return err
+	}
+	if _, err = os.Stat(jar); err != nil {
+		return fmt.Errorf("set TLA2TOOLS_JAR: %w", err)
+	}
+	name := strings.TrimSuffix(filepath.Base(m.Path), ".tla")
+	if !moduleName.MatchString(name) || name == "NooaCheck" {
+		return fmt.Errorf("invalid TLA+ module name")
+	}
+	spec, err := os.ReadFile(filepath.Join(filepath.Dir(f.File), m.Path))
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp("", "nooa-tlc-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	width := m.Max - m.Min + 1
+	if len(samples) != width*width {
+		return fmt.Errorf("incomplete TLC samples")
+	}
+	m.Samples = len(samples)
+	var tuples []string
+	for _, s := range samples {
+		tuples = append(tuples, fmt.Sprintf("<<%d, %d, %d>>", s[0], s[1], s[2]))
+	}
+	wrapper := fmt.Sprintf(`---- MODULE NooaCheck ----
+EXTENDS %s
+VARIABLE sample
+Samples == {%s}
+Init == sample \in Samples
+Next == UNCHANGED sample
+Conforms == sample[3] = Expected(sample[1], sample[2])
+====
+`, name, strings.Join(tuples, ",\n            "))
+	for file, content := range map[string]string{
+		name + ".tla": string(spec), "NooaCheck.tla": wrapper,
+		"NooaCheck.cfg": "INIT Init\nNEXT Next\nINVARIANT Conforms\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0600); err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	java := "java"
+	if local, err := filepath.Abs(".tools/jre/Contents/Home/bin/java"); err == nil {
+		if _, err := os.Stat(local); err == nil {
+			java = local
+		}
+	}
+	cmd := exec.CommandContext(ctx, java, "-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC", "-workers", "1", "NooaCheck")
+	cmd.Dir = dir
+	log, err := cmd.CombinedOutput()
+	m.Log = string(log)
+	if err != nil {
+		return fmt.Errorf("TLC %s: %w", name, err)
+	}
+	if !strings.Contains(m.Log, "Model checking completed. No error has been found") {
+		return fmt.Errorf("TLC did not report a successful check")
+	}
+	return nil
+}

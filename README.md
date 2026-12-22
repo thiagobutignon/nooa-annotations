@@ -1,0 +1,129 @@
+# NOOA Annotations
+
+Escreva os exemplos junto da função TypeScript. A CLI em Go lê o contrato, executa os casos e gera diagramas Mermaid. Agentes recebem JSON. No VS Code, você pode executar os casos do arquivo. No Chrome, o painel mostra o que mudou no pull request e por que o autor escolheu aquela implementação.
+
+[Baixar a versão para macOS Apple Silicon e a extensão do Chrome](https://github.com/thiagobutignon/nooa-annotations/releases/latest) · [Exemplo de telefone](examples/phone.ts) · [Guia para agentes](cmd/nooa/guide.md)
+
+```ts
+/**
+ * @nooa
+ * Function: sum(a: int, b: int): int
+ * Description: Soma dois inteiros.
+ * Tests: case(1, 1).expect(2), case(-3, 3).expect(0)
+ * TLA+/TLC: models/Sum.tla [-3..3]
+ * Origin: ai
+ * Alternatives: Operador nativo ou uma biblioteca de precisão arbitrária.
+ * Reason: O operador + é suficiente para os pequenos inteiros deste domínio.
+ */
+export const sum = (a: number, b: number): number => a + b
+```
+
+## Primeiro uso
+
+Em macOS ou Linux com Go 1.24+, Node.js 24, npm e Make, rode na raiz do projeto.
+
+```sh
+npm ci --ignore-scripts
+make build
+./dist/nooa scan examples
+./dist/nooa test examples
+./dist/nooa diagram examples
+```
+
+Para incluir o TLC, instale Java 21 e execute os dois comandos abaixo. O primeiro baixa o JAR oficial e confere seu SHA-256. Se já tiver o JAR, defina `TLA2TOOLS_JAR` com o caminho absoluto e pule o download.
+
+```sh
+make tlc
+make verify
+```
+
+**Execute `test` e `verify` apenas em projetos confiáveis.** O Node importa os módulos e executa também o código no nível do arquivo. As ferramentas rodam com as permissões do usuário. Para inspecionar código desconhecido, use `scan`, `diff` ou `diagram`.
+
+## CLI para agentes
+
+```sh
+./dist/nooa guide --json
+./dist/nooa search --json "libphonenumber"
+./dist/nooa scan --json examples
+./dist/nooa verify --json examples
+git diff -U30 | ./dist/nooa diff --json -
+```
+
+| Comando | Resultado |
+| --- | --- |
+| `guide` | Instruções para pesquisar, anotar e verificar uma implementação |
+| `search` | Até dez candidatos com descrição, versão, data, licença e links da [API pública do npm](https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md#get-v1search) |
+| `scan` | Lê os arquivos `.ts` ou a entrada padrão com `-`. Confere campos, argumentos e exportação |
+| `diff` | Lê um diff unificado pela entrada padrão e separa os lados `before` e `after` |
+| `diagram` | Emite um grafo Mermaid das funções, casos, origens e modelos |
+| `test` | Executa os casos em lote com um único processo Node |
+| `verify` | Executa os casos e compara as funções com modelo ao operador TLA+ |
+
+Os relatórios de análise usam `functions`, `issues`, `command` e `ok`. Verifique `cases[].status` e `model.status` para saber o que foi executado. Sem execução, esses campos ficam ausentes. A CLI retorna 0 em caso de sucesso, 1 em falha de análise ou execução e 2 para comando desconhecido ou falha de saída. Logs dos módulos vão para stderr.
+
+### Antes de criar uma regex
+
+Peça ao agente que procure alternativas com `nooa search` antes de implementar. Somente esse comando envia termos de busca ao npm. Use termos públicos. A ordem dos resultados vem do registro. O agente precisa consultar a documentação, considerar as dependências existentes e justificar a decisão. A CLI não instala bibliotecas nem chama um modelo de IA.
+
+Em [phone.ts](examples/phone.ts), um telefone canadense e um americano começam com `+1`. O exemplo usa [libphonenumber-js/max](https://github.com/catamphetamine/libphonenumber-js#strictness) com `extract: false`, `country === 'US'` e `isValid()`. A biblioteca classifica faixas de numeração. [Só uma verificação adicional confirma que uma linha está ativa](https://github.com/google/libphonenumber/blob/master/FAQ.md#what-does-it-mean-for-a-phone-number-to-be-valid).
+
+- `Origin` aceita `ai`, `human` ou `library <import>`. Use `library` quando a biblioteca fornece a lógica principal, inclusive se a IA escreveu o código de integração.
+- `Alternatives` e `Reason` são obrigatórios. Para bibliotecas, inclua `Source` com HTTPS. O campo `importVisible` indica se a leitura textual encontrou um import direto com aquele caminho no arquivo ou trecho. A autoria é declarada. Encontrar o import também não garante que a função o utiliza.
+- Use um bloco JSDoc com `@nooa` em linha própria acima de `export const nome = (...)` ou `export function nome(...)`. Os casos aceitam escalares JSON dos tipos `int`, `number`, `string` e `boolean`. `int` corresponde a um inteiro seguro do JavaScript. Para casos em linhas diferentes, dispense a vírgula.
+- O leitor reconhece um subconjunto textual de TypeScript. Prefira parâmetros simples e exports nomeados. Strings com exemplos de JSDoc podem gerar falsos positivos. Não há verificação geral de tipos. Use sintaxe TypeScript que o Node consiga carregar diretamente.
+
+## O que o TLC verifica
+
+O [módulo Sum](examples/models/Sum.tla) define `Expected(a, b) == a + b`. Para `[-3..3]`, o Node executa a função nas 49 combinações. Go escreve um módulo temporário com uma tripla por observação, uma configuração `.cfg` e inicia o [TLC](https://github.com/tlaplus/tlaplus/releases). Este é o modelo gerado, aqui reduzido a duas observações para facilitar a leitura.
+
+```tla
+---- MODULE NooaCheck ----
+EXTENDS Sum
+VARIABLE sample
+Samples == {<<1, 1, 2>>, <<-3, 3, 0>>}
+Init == sample \in Samples
+Next == UNCHANGED sample
+Conforms == sample[3] = Expected(sample[1], sample[2])
+====
+```
+
+```text
+INIT Init
+NEXT Next
+INVARIANT Conforms
+```
+
+Cada tripla é um estado inicial. A transição mantém o estado. O invariante compara o resultado observado à especificação em todos esses estados. Se a implementação retornar zero quando `a === 2`, os três casos de [sum.ts](examples/sum.ts) ainda passam. O TLC aponta, por exemplo, `<<2, -3, 0>>`, pois o resultado deveria ser −1.
+
+A garantia cobre as observações do domínio finito escolhido. Ela não prova correção para todos os números, pureza ou efeitos colaterais. Veja [Model Checking TLA+ Specifications](https://lamport.azurewebsites.net/pubs/yuanyu-model-checking.pdf) e o [exemplo DieHard](https://github.com/tlaplus/Examples/tree/master/specifications/DieHard).
+
+Nesta versão o modelo aceita duas entradas `int`, resultado inteiro entre −2147483647 e 2147483647 e até 64 valores por eixo entre −10000 e 10000. Use um módulo autônomo com os módulos padrão do TLC e um caminho relativo ao arquivo TypeScript. Use `TLA+/TLC: none` para funções sem modelo. Os exemplos anotados substituem a escrita de testes individuais nesses casos. Integrações, efeitos e cenários complexos ainda precisam de cobertura própria.
+
+## Extensões
+
+### VS Code
+
+Instale o arquivo `.vsix` da [versão publicada](https://github.com/thiagobutignon/nooa-annotations/releases/latest) em **Extensions → Install from VSIX**. Para gerar o pacote na arquitetura local, rode `make package`. O VSIX inclui o binário Go.
+
+Abra [sum.ts](examples/sum.ts) e clique no CodeLens **NOOA** para ver o contrato ou em **Executar casos do arquivo**. Também há comandos na paleta e o snippet `nooa`. A análise lê o buffer atual. A execução exige o arquivo salvo, um workspace confiável e Node no PATH do editor. Para verificar modelos, disponibilize Java e o JAR na raiz do workspace em `.tools/tla2tools.jar` ou use `TLA2TOOLS_JAR`.
+
+### Chrome e GitHub
+
+Extraia `nooa-chrome.zip`. Em `chrome://extensions`, ative o modo do desenvolvedor e use **Carregar sem compactação**. Se compilou com `make build`, selecione diretamente `extensions/chrome`. Abra um PR em github.com e clique no ícone do NOOA.
+
+O [painel lateral](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) lê o `.diff` usando a sessão do GitHub e executa o parser Go em WebAssembly localmente. A extensão pede acesso ao GitHub e ao host de redirecionamento do diff. O código do PR nunca é importado. A comparação cobre blocos completos visíveis nos trechos recebidos. Se faltar contexto, o diff for privado ou a sessão impedir a leitura, cole a saída de `git diff -U30 origin/main...HEAD`. Confira os resultados da execução na aba **Checks** do PR.
+
+<img src="docs/chrome.png" alt="Painel NOOA mostrando os cinco casos de telefone e a biblioteca escolhida em um PR simulado" width="360">
+
+## Desenvolvimento e desempenho
+
+```sh
+make test
+TEST_TLC=1 make test
+go test -bench=. -benchmem ./internal/contract
+make package
+```
+
+Os testes de integração da ferramenta cobrem erros de anotação, resultados incorretos, exceções, diffs e o contraexemplo do TLC. Para testar o Chrome com uma resposta simulada, configure `CHROME_BIN` para o executável do Chromium ou Chrome for Testing e rode `node scripts/chrome.mjs`. Para o VS Code, use `code --extensionDevelopmentPath="$PWD/extensions/vscode" --extensionTestsPath="$PWD/scripts/vscode.cjs" "$PWD"` em um workspace confiável.
+
+Em um Apple M4 Pro, com os dois exemplos, a mediana de oito execuções de `./dist/nooa <comando> --json examples` foi 4,1 ms para `scan`, 3,7 ms para `diagram`, 74 ms para `test` e 319 ms para `verify`. Os tempos incluem a inicialização dos processos. Estes números medem apenas esta pequena amostra local.

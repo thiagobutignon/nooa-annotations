@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict')
+const vscode = require('vscode')
+const path = require('node:path')
+
+exports.run = async () => {
+  const filename = path.resolve(__dirname, '../examples/sum.ts')
+  const doc = await vscode.workspace.openTextDocument(filename)
+  await vscode.window.showTextDocument(doc)
+  const ext = vscode.extensions.getExtension('thiagobutignon.nooa-annotations')
+  await ext.activate()
+  const lenses = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', doc.uri)
+  assert.ok(lenses.some(lens => lens.command?.title.includes('3 casos')))
+  assert.ok(lenses.some(lens => lens.command?.command === 'nooa.verify'))
+  await vscode.commands.executeCommand('nooa.test', doc.uri)
+  const visible = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.label === 'NOOA · test')
+  for (let i = 0; !visible() && i < 40; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  assert.ok(visible(), 'NOOA webview did not appear')
+  assert.equal(vscode.languages.getDiagnostics(doc.uri).filter(d => d.source === 'nooa').length, 0)
+  console.log('VS Code: CodeLens, test and panel passed')
+}

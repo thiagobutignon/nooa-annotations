@@ -1,0 +1,22 @@
+{
+  "name": "nooa-annotations",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "make build",
+    "test": "make test"
+  },
+  "dependencies": {
+    "libphonenumber-js": "1.13.19"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/vscode": "1.150.0",
+    "@vscode/vsce": "4.1.1",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2"
+  },
+  "overrides": {
+    "minimatch": "11.0.21"
+  }
+}

@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.tools/
+node_modules/
+dist/
+*.vsix
+*.zip
+.DS_Store
+extensions/vscode/bin/
+extensions/*/ui/
+extensions/chrome/*.wasm
+extensions/chrome/wasm_exec.js
+extensions/chrome/GO-LICENSE
+extensions/vscode/out/

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>NOOA · GitHub</title>
+<link rel="stylesheet" href="ui/ui.css">
+<body>
+  <button id="refresh">Ler PR ativo</button>
+  <div id="status" role="status">Carregando…</div>
+  <details>
+    <summary>Colar diff manualmente</summary>
+    <textarea aria-label="Diff unificado" placeholder="git diff -U30"></textarea>
+    <button id="paste">Analisar diff</button>
+  </details>
+  <main></main>
+  <script src="wasm_exec.js"></script>
+  <script src="ui/ui.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

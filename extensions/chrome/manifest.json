@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "NOOA · GitHub PR review",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "description": "Compare anotações TypeScript de um pull request no painel lateral do GitHub.",
+  "permissions": ["sidePanel"],
+  "host_permissions": ["https://github.com/*", "https://patch-diff.githubusercontent.com/*"],
+  "action": { "default_title": "Revisar com NOOA" },
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https://github.com https://patch-diff.githubusercontent.com"
+  }
+}
