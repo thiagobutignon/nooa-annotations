@@ -25,6 +25,5 @@ for arch in amd64 arm64; do
   )
 done
 
-cp dist/nooa-chrome.zip "$out/"
 cd "$out"
 shasum -a 256 nooa-win32-x64.vsix nooa-win32-arm64.vsix nooa-chrome.zip > SHA256SUMS
