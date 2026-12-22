@@ -12,6 +12,7 @@ cli:
 extensions: cli
 	mkdir -p extensions/vscode/bin extensions/vscode/ui extensions/chrome/ui
 	cp dist/nooa extensions/vscode/bin/
+	cp "$$($(GO) env GOROOT)/LICENSE" extensions/vscode/bin/GO-LICENSE
 	cp extensions/shared/* extensions/vscode/ui/
 	cp extensions/shared/* extensions/chrome/ui/
 	GOOS=js GOARCH=wasm $(GO) build -trimpath -ldflags="-s -w" -o extensions/chrome/nooa.wasm ./cmd/wasm
@@ -30,6 +31,9 @@ verify: cli
 package: build
 	cd extensions/vscode && ../../node_modules/.bin/vsce package --target $(TARGET) --no-dependencies --allow-missing-repository --skip-license --out ../../dist/nooa-$(TARGET).vsix
 	cd extensions/chrome && zip -qr ../../dist/nooa-chrome.zip manifest.json *.js *.html *.wasm GO-LICENSE ui
+	cp extensions/chrome/GO-LICENSE dist/
+	cd dist && COPYFILE_DISABLE=1 tar -czf nooa-$(TARGET).tar.gz nooa GO-LICENSE
+	cd dist && shasum -a 256 nooa-$(TARGET).tar.gz nooa-$(TARGET).vsix nooa-chrome.zip > SHA256SUMS
 
 .PHONY: tlc
 tlc:
